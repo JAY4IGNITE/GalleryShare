@@ -3,77 +3,108 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#0f766e" />
+  <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#161618" media="(prefers-color-scheme: dark)" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/icon-192.png" />
   <link rel="stylesheet" href="/static/styles.css" />
-  <title>Mobile Gallery Sync</title>
+  <title>GallerySync</title>
 </head>
 <body>
-  <div class="container">
-    <header class="topbar">
+  <header class="topbar">
+    <div class="topbar-inner">
       <div class="brand">
-        <div class="brand-mark" aria-hidden="true">MG</div>
-        <div>
-          <h1>Mobile Gallery Sync</h1>
-          <p>Direct Wi-Fi transfer to your laptop folder</p>
+        <img class="brand-icon" src="/icon.svg" alt="" width="34" height="34" />
+        <div class="brand-text">
+          <h1>GallerySync</h1>
+          <div class="conn-meta" id="connStatus">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span id="connStatusText">Connecting</span>
+          </div>
         </div>
       </div>
 
       <div class="topbar-controls">
-        <button id="installAppBtn" class="btn btn-secondary btn-sm hidden" type="button">Install App</button>
-        <span id="connStatus" class="status-pill">
-          <span class="status-dot"></span>
-          <span id="connStatusText">Connecting...</span>
-        </span>
-        <div class="tabs" role="tablist" aria-label="View mode">
-          <button id="tabMobile" class="tab-btn" role="tab" aria-selected="true" type="button">Phone Upload</button>
-          <button id="tabLaptop" class="tab-btn" role="tab" aria-selected="false" type="button">Laptop Setup</button>
-        </div>
+        <button id="installAppBtn" class="btn btn-tinted btn-sm hidden" type="button">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+          <span>Install</span>
+        </button>
+
+        <nav class="segmented-control" role="tablist" aria-label="Workspace mode">
+          <button id="tabMobile" class="seg-btn" role="tab" aria-selected="true" type="button">Phone</button>
+          <button id="tabLaptop" class="seg-btn" role="tab" aria-selected="false" type="button">Laptop</button>
+        </nav>
       </div>
-    </header>
+    </div>
+  </header>
 
-    <main id="mobileView">
-      <section class="card">
-        <h2 class="card-title">Send Photos &amp; Videos to Laptop</h2>
-        <p class="card-subtitle">Files are saved directly into your chosen laptop folder over local Wi-Fi.</p>
-
-        <div class="path-badge" aria-label="Target laptop folder">
-          <span>Target folder: <strong id="mobileSaveDir">Loading...</strong></span>
+  <div class="container">
+    <main id="mobileView" class="view-stack">
+      <section class="surface-card upload-card" id="dropZone">
+        <div class="card-head">
+          <h2>Send media</h2>
+          <p class="card-desc">Transfer original photos and videos directly to your computer.</p>
         </div>
 
-        <div id="pinCard" class="field-group hidden">
-          <label class="field-label" for="mobilePinInput">Laptop Wi-Fi PIN required</label>
-          <input id="mobilePinInput" type="password" inputmode="numeric" placeholder="Enter PIN set on laptop" />
-        </div>
-
-        <div class="upload-hero">
-          <p>Files are streamed raw with zero compression or resizing. Use <strong>Browse Original Files</strong> if your phone's photo picker converts RAW/HEIC/HDR media.</p>
-          <div class="upload-actions">
-            <button id="pickAllBtn" class="btn btn-primary" type="button">Select Photos &amp; Videos</button>
-            <button id="pickImagesBtn" class="btn btn-secondary" type="button">Select Photos Only</button>
-            <button id="pickRawBtn" class="btn btn-secondary btn-span-all" type="button">Browse Original Files (No OS Conversion)</button>
+        <div class="inset-group">
+          <div class="inset-row">
+            <span class="row-label">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg>
+              <span>Destination</span>
+            </span>
+            <span id="mobileSaveDir" class="row-value mono-text">Loading</span>
           </div>
+        </div>
+
+        <div id="pinCard" class="field-block hidden">
+          <label class="field-label" for="mobilePinInput">Access PIN</label>
+          <div class="input-with-icon">
+            <svg class="icon input-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+            <input id="mobilePinInput" type="password" inputmode="numeric" placeholder="Enter PIN" autocomplete="current-password" />
+          </div>
+        </div>
+
+        <div class="picker-panel">
+          <button id="pickAllBtn" class="btn btn-primary btn-lg" type="button">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="14" height="14" rx="2.5"/><path d="M17 8h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-2"/><circle cx="8" cy="10" r="1.5"/><path d="m4.5 16 3.5-3.5 2.8 2.8 2-2 2.7 2.7"/></svg>
+            <span>Select Photos &amp; Videos</span>
+          </button>
+
+          <div class="picker-secondary">
+            <button id="pickImagesBtn" class="btn btn-secondary" type="button">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m4 17 5-5 4 4 3-3 4 4"/></svg>
+              <span>Photos Only</span>
+            </button>
+            <button id="pickRawBtn" class="btn btn-secondary" type="button">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>
+              <span>Original Files</span>
+            </button>
+          </div>
+
+          <p class="picker-hint">Original resolution, EXIF data, and capture dates are preserved. Use Original Files to bypass OS gallery conversion for RAW or HDR video.</p>
+
           <input id="fileInputAll" class="hidden" type="file" accept="image/*,video/*" multiple />
           <input id="fileInputImages" class="hidden" type="file" accept="image/*" multiple />
           <input id="fileInputRaw" class="hidden" type="file" multiple />
         </div>
       </section>
 
-      <section id="queueCard" class="card hidden">
+      <section id="queueCard" class="surface-card hidden">
         <div class="queue-header">
           <div>
-            <h2 class="card-title">Transfer Queue</h2>
-            <p id="queueSummary" class="card-subtitle">0 files</p>
+            <h2>Transfers</h2>
+            <p id="queueSummary" class="card-desc tabular">0 items</p>
           </div>
           <div class="btn-row">
-            <button id="retryFailedBtn" class="btn btn-secondary btn-sm hidden" type="button">Retry Failed</button>
-            <button id="clearDoneBtn" class="btn btn-secondary btn-sm" type="button">Clear Completed</button>
+            <button id="retryFailedBtn" class="btn btn-tinted btn-sm hidden" type="button">Retry Failed</button>
+            <button id="clearDoneBtn" class="btn btn-plain btn-sm" type="button">Clear</button>
           </div>
         </div>
 
-        <div class="progress-wrap" aria-label="Overall upload progress">
+        <div class="progress-track" aria-label="Overall upload progress">
           <div id="overallProgressFill" class="progress-fill"></div>
         </div>
 
@@ -81,93 +112,107 @@
       </section>
     </main>
 
-    <section id="laptopView" class="hidden">
-      <div class="grid-2">
-        <div class="card">
-          <h2 class="card-title">1. Connect Your Android Phone</h2>
-          <p class="card-subtitle">Scan this QR code with your phone camera or Google Lens.</p>
-
-          <div class="qr-box">
-            <img id="qrImage" alt="QR code to open the mobile gallery uploader" />
-            <div class="url-row">
-              <input id="lanUrlInput" type="text" readonly aria-label="Mobile upload URL" />
-              <button id="copyUrlBtn" class="btn btn-secondary btn-sm" type="button">Copy</button>
-            </div>
+    <section id="laptopView" class="view-stack hidden">
+      <div class="bento-grid">
+        <article class="surface-card">
+          <div class="card-head">
+            <h2>Connect device</h2>
+            <p class="card-desc">Scan with your phone camera to open the uploader.</p>
           </div>
 
-          <div id="networkSelectGroup" class="field-group hidden">
-            <label class="field-label" for="networkSelect">Network Adapter</label>
+          <div class="qr-frame">
+            <img id="qrImage" alt="QR code to open the mobile gallery uploader" />
+          </div>
+
+          <div class="url-bar">
+            <input id="lanUrlInput" type="text" readonly aria-label="Mobile upload URL" />
+            <button id="copyUrlBtn" class="btn btn-secondary btn-sm" type="button">Copy</button>
+          </div>
+
+          <div id="networkSelectGroup" class="field-block hidden">
+            <label class="field-label" for="networkSelect">Network interface</label>
             <select id="networkSelect"></select>
           </div>
 
-          <div id="tunnelBox" class="tunnel-box">
-            <div class="tunnel-header">
-              <div>
-                <div class="tunnel-title">Live Internet Tunnel (HTTPS)</div>
-                <div id="tunnelStatus" class="tunnel-sub">Off — local Wi-Fi only</div>
+          <div id="tunnelBox" class="inset-group tunnel-group">
+            <div class="inset-row">
+              <div class="tunnel-meta">
+                <div class="tunnel-heading">
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
+                  <span>Remote HTTPS tunnel</span>
+                </div>
+                <div id="tunnelStatus" class="tunnel-sub">Local Wi-Fi only</div>
               </div>
-              <button id="tunnelToggleBtn" class="btn btn-secondary btn-sm" type="button">Go Live</button>
+              <button id="tunnelToggleBtn" class="btn btn-tinted btn-sm" type="button">Go Live</button>
             </div>
-            <div id="tunnelAlert" class="alert hidden" role="status"></div>
+          </div>
+          <div id="tunnelAlert" class="inline-notice hidden" role="status"></div>
+        </article>
+
+        <article class="surface-card">
+          <div class="card-head">
+            <h2>Destination &amp; security</h2>
+            <p class="card-desc">Choose where incoming photos and videos are stored.</p>
           </div>
 
-          <ol class="steps-list">
-            <li>Make sure your phone and laptop are on the same Wi-Fi network.</li>
-            <li>Scan the QR code (or type the URL above into Chrome on your phone).</li>
-            <li>Pick photos/videos from your phone gallery to store them directly here.</li>
-          </ol>
-        </div>
-
-        <div class="card">
-          <h2 class="card-title">2. Fixed Destination Folder</h2>
-          <p class="card-subtitle">All incoming gallery media will be stored in this exact path.</p>
-
-          <div id="remoteConfigNotice" class="alert alert-error hidden">
-            Folder settings can only be changed when viewing this page directly on the laptop (<code>http://127.0.0.1</code>).
+          <div id="remoteConfigNotice" class="inline-notice is-error hidden">
+            Settings can only be modified directly from this computer.
           </div>
 
-          <form id="configForm">
-            <div class="field-group">
-              <label class="field-label" for="saveDirInput">Fixed Laptop Path</label>
+          <form id="configForm" class="settings-form">
+            <div class="field-block">
+              <label class="field-label" for="saveDirInput">Save folder</label>
               <input id="saveDirInput" class="mono-input" type="text" placeholder="C:\GalleryBackup" required />
             </div>
 
-            <label class="checkbox-row">
-              <input id="organizeByDateInput" type="checkbox" />
-              <span>Organize into <code>YYYY-MM</code> subfolders inside this path</span>
-            </label>
-
-            <div class="field-group">
-              <label class="field-label" for="pinConfigInput">Optional Upload PIN (leave blank for none)</label>
-              <input id="pinConfigInput" type="text" placeholder="e.g. 4829" autocomplete="off" />
+            <div class="inset-group">
+              <label class="inset-row toggle-row" for="organizeByDateInput">
+                <span>
+                  <span class="toggle-title">Organize by month</span>
+                  <span class="toggle-sub">Sort into YYYY-MM subfolders</span>
+                </span>
+                <span class="switch">
+                  <input id="organizeByDateInput" type="checkbox" />
+                  <span class="switch-slider" aria-hidden="true"></span>
+                </span>
+              </label>
             </div>
 
-            <div class="btn-row">
-              <button id="saveConfigBtn" class="btn btn-primary" type="submit">Save Folder Path</button>
-              <button id="openFolderBtn" class="btn btn-secondary" type="button">Open Folder</button>
+            <div class="field-block">
+              <label class="field-label" for="pinConfigInput">Upload PIN</label>
+              <input id="pinConfigInput" type="text" placeholder="Optional — required for remote tunnel" autocomplete="off" />
+            </div>
+
+            <div class="btn-row form-actions">
+              <button id="saveConfigBtn" class="btn btn-primary" type="submit">Save Changes</button>
+              <button id="openFolderBtn" class="btn btn-secondary" type="button">Show in Explorer</button>
             </div>
           </form>
 
-          <div id="configAlert" class="alert hidden" role="status"></div>
-        </div>
+          <div id="configAlert" class="inline-notice hidden" role="status"></div>
+        </article>
       </div>
 
-      <div class="card">
-        <h2 class="card-title">Folder Overview &amp; Recent Media</h2>
-        <p class="card-subtitle">Live view of files saved in <span id="statsSaveDir" class="mono-text"></span></p>
+      <article class="surface-card">
+        <div class="storage-head">
+          <div>
+            <h2>Storage</h2>
+            <p class="card-desc mono-text" id="statsSaveDir"></p>
+          </div>
+        </div>
 
-        <div class="stats-row">
-          <div class="stat-box">
-            <div class="stat-label">Stored Files</div>
-            <div id="statFileCount" class="stat-value">0</div>
+        <div class="metrics-strip">
+          <div class="metric-cell">
+            <span class="metric-label">Files</span>
+            <span id="statFileCount" class="metric-value tabular">0</span>
           </div>
-          <div class="stat-box">
-            <div class="stat-label">Total Size</div>
-            <div id="statTotalBytes" class="stat-value">0 MB</div>
+          <div class="metric-cell">
+            <span class="metric-label">Total size</span>
+            <span id="statTotalBytes" class="metric-value tabular">0 B</span>
           </div>
-          <div class="stat-box">
-            <div class="stat-label">Session Uploads</div>
-            <div id="statSessionUploads" class="stat-value">0</div>
+          <div class="metric-cell">
+            <span class="metric-label">This session</span>
+            <span id="statSessionUploads" class="metric-value tabular">0</span>
           </div>
         </div>
 
@@ -175,17 +220,25 @@
           <table class="files-table">
             <thead>
               <tr>
-                <th>Filename</th>
+                <th>Name</th>
                 <th>Size</th>
-                <th>Photo / Saved Time</th>
+                <th>Date modified</th>
               </tr>
             </thead>
             <tbody id="recentFilesBody">
-              <tr><td colspan="3" class="muted-cell">No files in folder yet.</td></tr>
+              <tr>
+                <td colspan="3">
+                  <div class="empty-state">
+                    <svg class="icon empty-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m4 17 5-5 4 4 3-3 4 4"/></svg>
+                    <div class="empty-title">No transfers yet</div>
+                    <div class="empty-sub">Media sent from your phone will appear here.</div>
+                  </div>
+                </td>
+              </tr>
             </tbody>
           </table>
         </div>
-      </div>
+      </article>
     </section>
   </div>
 

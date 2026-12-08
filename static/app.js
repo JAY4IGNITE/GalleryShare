@@ -17,6 +17,7 @@ const el = {
   tabLaptop: document.getElementById("tabLaptop"),
   mobileView: document.getElementById("mobileView"),
   laptopView: document.getElementById("laptopView"),
+  dropZone: document.getElementById("dropZone"),
   mobileSaveDir: document.getElementById("mobileSaveDir"),
   pinCard: document.getElementById("pinCard"),
   mobilePinInput: document.getElementById("mobilePinInput"),
@@ -56,6 +57,22 @@ const el = {
   recentFilesBody: document.getElementById("recentFilesBody"),
 };
 
+const EMPTY_FILES_HTML = `
+  <tr>
+    <td colspan="3">
+      <div class="empty-state">
+        <svg class="icon empty-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="16" rx="2.5"/>
+          <circle cx="8.5" cy="9.5" r="1.5"/>
+          <path d="m4 17 5-5 4 4 3-3 4 4"/>
+        </svg>
+        <div class="empty-title">No transfers yet</div>
+        <div class="empty-sub">Media sent from your phone will appear here.</div>
+      </div>
+    </td>
+  </tr>
+`;
+
 function formatBytes(bytes) {
   if (!bytes) return "0 B";
   const units = ["B", "KB", "MB", "GB"];
@@ -76,10 +93,12 @@ function escapeHtml(str) {
     .replaceAll('"', "&quot;");
 }
 
-function showAlert(target, message, isError = false) {
+function showNotice(target, message, isError = false) {
   target.textContent = message;
-  target.classList.remove("hidden", "alert-success", "alert-error");
-  target.classList.add(isError ? "alert-error" : "alert-success");
+  target.classList.remove("hidden", "is-error");
+  if (isError) {
+    target.classList.add("is-error");
+  }
 }
 
 function setTab(tab) {
@@ -111,7 +130,7 @@ async function fetchInfo() {
       setTab(info.is_local ? "laptop" : "mobile");
     }
 
-    const dirSuffix = info.organize_by_date ? " (YYYY-MM subfolders)" : "";
+    const dirSuffix = info.organize_by_date ? " (YYYY-MM)" : "";
     el.mobileSaveDir.textContent = `${info.save_dir}${dirSuffix}`;
     el.pinCard.classList.toggle("hidden", !info.pin_required);
 
@@ -129,18 +148,18 @@ async function fetchInfo() {
 
     el.tunnelBox.classList.toggle("hidden", !info.is_local);
     if (info.tunnel_running && info.live_url) {
-      el.tunnelStatus.textContent = `Live at ${info.live_url}`;
-      el.tunnelToggleBtn.textContent = "Stop Tunnel";
+      el.tunnelStatus.textContent = info.live_url;
+      el.tunnelToggleBtn.textContent = "Stop";
     } else if (info.tunnel_error) {
       el.tunnelStatus.textContent = info.tunnel_error;
       el.tunnelToggleBtn.textContent = "Go Live";
     } else if (!info.cloudflared_installed) {
-      el.tunnelStatus.textContent = "Install cloudflared (winget install Cloudflare.cloudflared) or use Tailscale";
+      el.tunnelStatus.textContent = "Requires cloudflared or Tailscale";
       el.tunnelToggleBtn.textContent = "Go Live";
     } else {
       el.tunnelStatus.textContent = info.pin_required
-        ? "Off — click Go Live for an HTTPS link usable anywhere"
-        : "Set an Upload PIN first before going live";
+        ? "Ready for remote access"
+        : "Set an upload PIN to enable";
       el.tunnelToggleBtn.textContent = "Go Live";
     }
     el.tunnelToggleBtn.disabled = false;
@@ -170,18 +189,18 @@ async function fetchInfo() {
     el.statSessionUploads.textContent = String((info.recent_uploads || []).length);
 
     if (!info.recent_files || info.recent_files.length === 0) {
-      el.recentFilesBody.innerHTML = '<tr><td colspan="3" class="muted-cell">No files in folder yet.</td></tr>';
+      el.recentFilesBody.innerHTML = EMPTY_FILES_HTML;
     } else {
       el.recentFilesBody.innerHTML = info.recent_files
         .map((f) => {
           const dt = new Date(f.modified_at).toLocaleString();
-          return `<tr><td class="mono">${escapeHtml(f.name)}</td><td>${formatBytes(f.size)}</td><td>${escapeHtml(dt)}</td></tr>`;
+          return `<tr><td class="mono">${escapeHtml(f.name)}</td><td class="tabular">${formatBytes(f.size)}</td><td class="tabular">${escapeHtml(dt)}</td></tr>`;
         })
         .join("");
     }
   } catch {
     el.connStatus.classList.add("offline");
-    el.connStatusText.textContent = "Disconnected";
+    el.connStatusText.textContent = "Offline";
   }
 }
 
@@ -206,7 +225,7 @@ function renderQueue() {
 
   const pct = totalBytes > 0 ? Math.min(100, Math.round((loadedBytes / totalBytes) * 100)) : 0;
   el.overallProgressFill.style.width = `${pct}%`;
-  el.queueSummary.textContent = `${items.length} selected · ${savedCount} saved · ${dupCount} duplicates skipped · ${errCount} failed`;
+  el.queueSummary.textContent = `${items.length} selected · ${savedCount} saved · ${dupCount} skipped · ${errCount} failed`;
   el.retryFailedBtn.classList.toggle("hidden", errCount === 0);
 
   el.queueList.innerHTML = "";
@@ -218,7 +237,7 @@ function renderQueue() {
       const img = document.createElement("img");
       img.className = "thumb";
       img.src = item.thumbUrl;
-      img.alt = "";
+      img.alt = item.file.name;
       li.appendChild(img);
     } else {
       const icon = document.createElement("div");
@@ -232,8 +251,8 @@ function renderQueue() {
     const itemPct = item.file.size > 0 ? Math.min(100, Math.round((item.loaded / item.file.size) * 100)) : 100;
     meta.innerHTML = `
       <div class="queue-name">${escapeHtml(item.savedName || item.file.name)}</div>
-      <div class="queue-sub">${formatBytes(item.file.size)}${item.message ? " · " + escapeHtml(item.message) : ""}</div>
-      <div class="progress-wrap"><div class="progress-fill" style="width:${itemPct}%"></div></div>
+      <div class="queue-sub tabular">${formatBytes(item.file.size)}${item.message ? " · " + escapeHtml(item.message) : ""}</div>
+      <div class="progress-track"><div class="progress-fill" style="width:${itemPct}%"></div></div>
     `;
     li.appendChild(meta);
 
@@ -242,11 +261,11 @@ function renderQueue() {
       queued: ["badge-queued", "Queued"],
       uploading: ["badge-uploading", `${itemPct}%`],
       saved: ["badge-saved", "Saved"],
-      duplicate: ["badge-duplicate", "Already saved"],
+      duplicate: ["badge-duplicate", "Duplicate"],
       error: ["badge-error", "Failed"],
     };
     const [cls, label] = badgeMap[item.status] || ["badge-queued", item.status];
-    badge.className = `badge ${cls}`;
+    badge.className = `badge ${cls} tabular`;
     badge.textContent = label;
     li.appendChild(badge);
 
@@ -296,13 +315,13 @@ function startUpload(item) {
         item.savedName = data.filename || item.file.name;
         if (data.status === "duplicate") {
           item.status = "duplicate";
-          item.message = "Duplicate skipped";
+          item.message = "Already in folder";
         } else if (typeof data.bytes === "number" && data.bytes !== item.file.size) {
           item.status = "error";
           item.message = `Size mismatch (${data.bytes} of ${item.file.size} bytes)`;
         } else {
           item.status = "saved";
-          item.message = "Original quality stored";
+          item.message = "Original quality";
         }
       } catch {
         item.status = "saved";
@@ -325,7 +344,7 @@ function startUpload(item) {
   xhr.onerror = () => {
     state.activeUploads -= 1;
     item.status = "error";
-    item.message = "Network error — check Wi-Fi";
+    item.message = "Connection failed. Check Wi-Fi.";
     renderQueue();
     pumpQueue();
   };
@@ -365,6 +384,23 @@ for (const [btn, input] of [
   input.addEventListener("change", (e) => {
     enqueueFiles(e.target.files);
     e.target.value = "";
+  });
+}
+
+if (el.dropZone) {
+  el.dropZone.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    el.dropZone.classList.add("is-dragover");
+  });
+  el.dropZone.addEventListener("dragleave", () => {
+    el.dropZone.classList.remove("is-dragover");
+  });
+  el.dropZone.addEventListener("drop", (e) => {
+    e.preventDefault();
+    el.dropZone.classList.remove("is-dragover");
+    if (e.dataTransfer && e.dataTransfer.files.length > 0) {
+      enqueueFiles(e.dataTransfer.files);
+    }
   });
 }
 
@@ -422,14 +458,14 @@ el.configForm.addEventListener("submit", async (e) => {
     });
     const data = await res.json();
     if (!res.ok) {
-      showAlert(el.configAlert, data.detail || "Failed to save folder path", true);
+      showNotice(el.configAlert, data.detail || "Unable to save settings.", true);
       return;
     }
     state.configDirty = false;
-    showAlert(el.configAlert, `Saved! Photos will now go directly into: ${data.save_dir}`);
+    showNotice(el.configAlert, `Saved destination: ${data.save_dir}`);
     await fetchInfo();
   } catch {
-    showAlert(el.configAlert, "Could not reach laptop server.", true);
+    showNotice(el.configAlert, "Unable to reach server.", true);
   }
 });
 
@@ -438,10 +474,10 @@ el.openFolderBtn.addEventListener("click", async () => {
     const res = await fetch("/api/open-folder", { method: "POST" });
     if (!res.ok) {
       const err = await res.json();
-      showAlert(el.configAlert, err.detail || "Could not open folder", true);
+      showNotice(el.configAlert, err.detail || "Unable to open folder.", true);
     }
   } catch {
-    showAlert(el.configAlert, "Could not reach laptop server.", true);
+    showNotice(el.configAlert, "Unable to reach server.", true);
   }
 });
 
@@ -470,18 +506,18 @@ el.tunnelToggleBtn.addEventListener("click", async () => {
   const isRunning = Boolean(state.info && state.info.tunnel_running);
   const endpoint = isRunning ? "/api/tunnel/stop" : "/api/tunnel/start";
   el.tunnelToggleBtn.disabled = true;
-  el.tunnelToggleBtn.textContent = isRunning ? "Stopping..." : "Starting...";
+  el.tunnelToggleBtn.textContent = isRunning ? "Stopping" : "Starting";
   try {
     const res = await fetch(endpoint, { method: "POST" });
     const data = await res.json();
     if (!res.ok) {
-      showAlert(el.tunnelAlert, data.detail || "Tunnel action failed", true);
+      showNotice(el.tunnelAlert, data.detail || "Tunnel failed to start.", true);
     } else if (data.live_url) {
       state.selectedUrl = data.live_url;
-      showAlert(el.tunnelAlert, "Live HTTPS tunnel active! Scan the updated QR code on your phone.");
+      showNotice(el.tunnelAlert, "Remote HTTPS tunnel active. Scan the updated QR code.");
     }
   } catch {
-    showAlert(el.tunnelAlert, "Could not toggle tunnel.", true);
+    showNotice(el.tunnelAlert, "Unable to toggle tunnel.", true);
   } finally {
     await fetchInfo();
   }

@@ -1,12 +1,12 @@
 {
-  "name": "Mobile Gallery Sync",
+  "name": "GallerySync",
   "short_name": "GallerySync",
-  "description": "Send full-quality photos and videos straight to your laptop folder.",
+  "description": "Transfer full-resolution photos and videos directly to your computer.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#f6f7f9",
-  "theme_color": "#0f766e",
+  "background_color": "#f5f5f7",
+  "theme_color": "#0071e3",
   "icons": [
     {
       "src": "/icon-192.png",
