@@ -12,7 +12,6 @@ const state = {
 const el = {
   connStatus: document.getElementById("connStatus"),
   connStatusText: document.getElementById("connStatusText"),
-  installAppBtn: document.getElementById("installAppBtn"),
   modeBadge: document.getElementById("modeBadge"),
   mobileView: document.getElementById("mobileView"),
   laptopView: document.getElementById("laptopView"),
@@ -480,21 +479,6 @@ const savedPin = sessionStorage.getItem("gallery_pin");
 if (savedPin) {
   el.mobilePinInput.value = savedPin;
 }
-
-let deferredInstallPrompt = null;
-window.addEventListener("beforeinstallprompt", (event) => {
-  event.preventDefault();
-  deferredInstallPrompt = event;
-  el.installAppBtn.classList.remove("hidden");
-});
-
-el.installAppBtn.addEventListener("click", async () => {
-  if (!deferredInstallPrompt) return;
-  deferredInstallPrompt.prompt();
-  await deferredInstallPrompt.userChoice;
-  deferredInstallPrompt = null;
-  el.installAppBtn.classList.add("hidden");
-});
 
 el.tunnelToggleBtn.addEventListener("click", async () => {
   el.tunnelAlert.classList.add("hidden");
