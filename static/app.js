@@ -1,6 +1,6 @@
 const state = {
   info: null,
-  activeTab: null,
+  mode: null,
   selectedUrl: null,
   queue: [],
   activeUploads: 0,
@@ -13,8 +13,7 @@ const el = {
   connStatus: document.getElementById("connStatus"),
   connStatusText: document.getElementById("connStatusText"),
   installAppBtn: document.getElementById("installAppBtn"),
-  tabMobile: document.getElementById("tabMobile"),
-  tabLaptop: document.getElementById("tabLaptop"),
+  modeBadge: document.getElementById("modeBadge"),
   mobileView: document.getElementById("mobileView"),
   laptopView: document.getElementById("laptopView"),
   dropZone: document.getElementById("dropZone"),
@@ -101,13 +100,12 @@ function showNotice(target, message, isError = false) {
   }
 }
 
-function setTab(tab) {
-  state.activeTab = tab;
-  const isMobile = tab === "mobile";
-  el.tabMobile.setAttribute("aria-selected", String(isMobile));
-  el.tabLaptop.setAttribute("aria-selected", String(!isMobile));
-  el.mobileView.classList.toggle("hidden", !isMobile);
-  el.laptopView.classList.toggle("hidden", isMobile);
+function applyDeviceMode(isLocal) {
+  state.mode = isLocal ? "laptop" : "mobile";
+  el.mobileView.classList.toggle("hidden", isLocal);
+  el.laptopView.classList.toggle("hidden", !isLocal);
+  el.modeBadge.textContent = isLocal ? "Desktop" : "Mobile";
+  el.modeBadge.classList.remove("hidden");
 }
 
 function updateQrAndUrl(url) {
@@ -126,8 +124,8 @@ async function fetchInfo() {
     el.connStatus.classList.remove("offline");
     el.connStatusText.textContent = "Connected";
 
-    if (state.activeTab === null) {
-      setTab(info.is_local ? "laptop" : "mobile");
+    if (state.mode === null) {
+      applyDeviceMode(Boolean(info.is_local));
     }
 
     const dirSuffix = info.organize_by_date ? " (YYYY-MM)" : "";
@@ -372,9 +370,6 @@ function enqueueFiles(fileList) {
   pumpQueue();
 }
 
-el.tabMobile.addEventListener("click", () => setTab("mobile"));
-el.tabLaptop.addEventListener("click", () => setTab("laptop"));
-
 for (const [btn, input] of [
   [el.pickAllBtn, el.fileInputAll],
   [el.pickImagesBtn, el.fileInputImages],
@@ -554,7 +549,7 @@ async function consumeSharedFiles() {
       req.onerror = () => reject(req.error);
     });
     if (files && files.length > 0) {
-      setTab("mobile");
+      applyDeviceMode(false);
       enqueueFiles(files);
       if (window.location.search.includes("shared=1")) {
         history.replaceState(null, "", "/");
@@ -571,7 +566,7 @@ if ("serviceWorker" in navigator) {
 
 fetchInfo().then(() => consumeSharedFiles());
 state.pollTimer = setInterval(() => {
-  if (state.activeTab === "laptop") {
+  if (state.mode === "laptop") {
     fetchInfo();
   }
 }, 2500);

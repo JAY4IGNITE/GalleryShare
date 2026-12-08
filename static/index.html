@@ -10,7 +10,7 @@
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/icon-192.png" />
-  <link rel="stylesheet" href="/static/styles.css?v=3" />
+  <link rel="stylesheet" href="/static/styles.css?v=4" />
   <title>GallerySync</title>
 </head>
 <body>
@@ -33,16 +33,13 @@
           <span>Install</span>
         </button>
 
-        <nav class="segmented-control" role="tablist" aria-label="Workspace mode">
-          <button id="tabMobile" class="seg-btn" role="tab" aria-selected="true" type="button">Phone</button>
-          <button id="tabLaptop" class="seg-btn" role="tab" aria-selected="false" type="button">Laptop</button>
-        </nav>
+        <span id="modeBadge" class="mode-badge hidden"></span>
       </div>
     </div>
   </header>
 
   <div class="container">
-    <main id="mobileView" class="view-stack mobile-shell">
+    <main id="mobileView" class="view-stack mobile-shell hidden">
       <section class="surface-card upload-card" id="dropZone">
         <div class="card-head">
           <h2>Send media</h2>
@@ -250,6 +247,6 @@
     </section>
   </div>
 
-  <script src="/static/app.js?v=3" defer></script>
+  <script src="/static/app.js?v=4" defer></script>
 </body>
 </html>
