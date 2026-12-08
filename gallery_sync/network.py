@@ -12,6 +12,7 @@ import shutil
 import socket
 import subprocess
 import threading
+import time
 
 from fastapi import HTTPException, Request
 
@@ -54,8 +55,20 @@ def is_local_request(request: Request) -> bool:
     return not any(request.headers.get(header) for header in PROXY_HEADERS)
 
 
+_LAN_CACHE_TTL_SEC = 15.0
+_lan_cache_lock = threading.Lock()
+_lan_cache_ts = 0.0
+_lan_cache_ips: list[dict[str, str]] = []
+
+
 def get_lan_ipv4_addresses() -> list[dict[str, str]]:
     """Discover reachable LAN IPv4 addresses on this machine, prioritizing Wi-Fi/physical NICs."""
+    global _lan_cache_ts, _lan_cache_ips
+    now = time.monotonic()
+    with _lan_cache_lock:
+        if _lan_cache_ips and (now - _lan_cache_ts) < _LAN_CACHE_TTL_SEC:
+            return list(_lan_cache_ips)
+
     candidates: list[dict[str, str]] = []
     seen_ips: set[str] = set()
 
@@ -114,6 +127,9 @@ def get_lan_ipv4_addresses() -> list[dict[str, str]]:
         return (is_primary, is_virtual, f"{is_wifi}_{alias_lower}")
 
     candidates.sort(key=sort_key)
+    with _lan_cache_lock:
+        _lan_cache_ips = list(candidates)
+        _lan_cache_ts = time.monotonic()
     return candidates
 
 

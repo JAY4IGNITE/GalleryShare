@@ -21,6 +21,8 @@ CONFIG_PATH = APP_DIR / "config.json"
 INDEX_PATH = APP_DIR / ".sync_index.json"
 DEFAULT_SAVE_DIR = str(APP_DIR / "SavedPhotos")
 DEFAULT_PORT = 8765
+DEFAULT_MAX_BATCH_FILES = 500
+DEFAULT_MAX_FILE_SIZE_MB = 4096
 
 
 @dataclass
@@ -31,6 +33,8 @@ class AppConfig:
     port: int = DEFAULT_PORT
     organize_by_date: bool = False
     pin: str = ""
+    max_batch_files: int = DEFAULT_MAX_BATCH_FILES
+    max_file_size_mb: int = DEFAULT_MAX_FILE_SIZE_MB
 
 
 class ConfigUpdateRequest(BaseModel):
@@ -39,6 +43,8 @@ class ConfigUpdateRequest(BaseModel):
     save_dir: str = Field(..., min_length=1, max_length=500)
     organize_by_date: bool = False
     pin: str = Field(default="", max_length=32)
+    max_batch_files: int = Field(default=DEFAULT_MAX_BATCH_FILES, ge=1, le=5000)
+    max_file_size_mb: int = Field(default=DEFAULT_MAX_FILE_SIZE_MB, ge=1, le=20480)
 
 
 def load_config(config_path: Path = CONFIG_PATH) -> AppConfig:
@@ -55,6 +61,8 @@ def load_config(config_path: Path = CONFIG_PATH) -> AppConfig:
             port=int(raw.get("port") or DEFAULT_PORT),
             organize_by_date=bool(raw.get("organize_by_date", False)),
             pin=str(raw.get("pin") or ""),
+            max_batch_files=max(1, min(5000, int(raw.get("max_batch_files") or DEFAULT_MAX_BATCH_FILES))),
+            max_file_size_mb=max(1, min(20480, int(raw.get("max_file_size_mb") or DEFAULT_MAX_FILE_SIZE_MB))),
         )
     except (OSError, ValueError, TypeError):
         return AppConfig()

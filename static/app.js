@@ -1,11 +1,14 @@
+const MAX_THUMBNAIL_PREVIEWS = 60;
+
 const state = {
   info: null,
   mode: null,
   selectedUrl: null,
   queue: [],
   activeUploads: 0,
-  maxConcurrency: 2,
+  maxConcurrency: 3,
   pollTimer: null,
+  infoRefreshTimer: null,
   configDirty: false,
 };
 
@@ -22,6 +25,8 @@ const el = {
   pickAllBtn: document.getElementById("pickAllBtn"),
   pickImagesBtn: document.getElementById("pickImagesBtn"),
   pickRawBtn: document.getElementById("pickRawBtn"),
+  batchLimitsText: document.getElementById("batchLimitsText"),
+  mobileAlert: document.getElementById("mobileAlert"),
   fileInputAll: document.getElementById("fileInputAll"),
   fileInputImages: document.getElementById("fileInputImages"),
   fileInputRaw: document.getElementById("fileInputRaw"),
@@ -45,6 +50,8 @@ const el = {
   saveDirInput: document.getElementById("saveDirInput"),
   organizeByDateInput: document.getElementById("organizeByDateInput"),
   pinConfigInput: document.getElementById("pinConfigInput"),
+  maxBatchInput: document.getElementById("maxBatchInput"),
+  maxFileMbInput: document.getElementById("maxFileMbInput"),
   saveConfigBtn: document.getElementById("saveConfigBtn"),
   openFolderBtn: document.getElementById("openFolderBtn"),
   configAlert: document.getElementById("configAlert"),
@@ -70,6 +77,14 @@ const EMPTY_FILES_HTML = `
     </td>
   </tr>
 `;
+
+const BADGE_MAP = {
+  queued: ["badge-queued", "Queued"],
+  uploading: ["badge-uploading", "0%"],
+  saved: ["badge-saved", "Saved"],
+  duplicate: ["badge-duplicate", "Duplicate"],
+  error: ["badge-error", "Failed"],
+};
 
 function formatBytes(bytes) {
   if (!bytes) return "0 B";
@@ -99,6 +114,10 @@ function showNotice(target, message, isError = false) {
   }
 }
 
+function hideNotice(target) {
+  target.classList.add("hidden");
+}
+
 function applyDeviceMode(isLocal) {
   state.mode = isLocal ? "laptop" : "mobile";
   el.mobileView.classList.toggle("hidden", isLocal);
@@ -111,6 +130,23 @@ function updateQrAndUrl(url) {
   state.selectedUrl = url;
   el.lanUrlInput.value = url;
   el.qrImage.src = `/api/qr.svg?url=${encodeURIComponent(url)}`;
+}
+
+function scheduleInfoRefresh() {
+  if (state.activeUploads === 0) {
+    if (state.infoRefreshTimer) {
+      clearTimeout(state.infoRefreshTimer);
+      state.infoRefreshTimer = null;
+    }
+    fetchInfo();
+    return;
+  }
+  if (!state.infoRefreshTimer) {
+    state.infoRefreshTimer = setTimeout(() => {
+      state.infoRefreshTimer = null;
+      fetchInfo();
+    }, 1500);
+  }
 }
 
 async function fetchInfo() {
@@ -131,9 +167,15 @@ async function fetchInfo() {
     el.mobileSaveDir.textContent = `${info.save_dir}${dirSuffix}`;
     el.pinCard.classList.toggle("hidden", !info.pin_required);
 
+    const maxBatch = info.max_batch_files || 500;
+    const maxMb = info.max_file_size_mb || 4096;
+    el.batchLimitsText.textContent = `Up to ${maxBatch} files per batch · Max ${maxMb} MB per file`;
+
     if (!state.configDirty) {
       el.saveDirInput.value = info.save_dir;
       el.organizeByDateInput.checked = Boolean(info.organize_by_date);
+      el.maxBatchInput.value = String(maxBatch);
+      el.maxFileMbInput.value = String(maxMb);
     }
 
     el.remoteConfigNotice.classList.toggle("hidden", info.is_local);
@@ -142,6 +184,8 @@ async function fetchInfo() {
     el.saveDirInput.readOnly = !info.is_local;
     el.organizeByDateInput.disabled = !info.is_local;
     el.pinConfigInput.disabled = !info.is_local;
+    el.maxBatchInput.disabled = !info.is_local;
+    el.maxFileMbInput.disabled = !info.is_local;
 
     el.tunnelBox.classList.toggle("hidden", !info.is_local);
     if (info.tunnel_running && info.live_url) {
@@ -201,7 +245,67 @@ async function fetchInfo() {
   }
 }
 
-function renderQueue() {
+function createQueueItemElement(item) {
+  const li = document.createElement("li");
+  li.className = "queue-item";
+
+  if (item.thumbUrl) {
+    const img = document.createElement("img");
+    img.className = "thumb";
+    img.src = item.thumbUrl;
+    img.alt = item.file.name;
+    li.appendChild(img);
+  } else {
+    const icon = document.createElement("div");
+    icon.className = "thumb";
+    icon.textContent = item.file.type.startsWith("video/") ? "VID" : "FILE";
+    li.appendChild(icon);
+  }
+
+  const meta = document.createElement("div");
+  meta.className = "queue-meta";
+
+  const nameEl = document.createElement("div");
+  nameEl.className = "queue-name";
+  nameEl.textContent = item.savedName || item.file.name;
+
+  const subEl = document.createElement("div");
+  subEl.className = "queue-sub tabular";
+  subEl.textContent = formatBytes(item.file.size);
+
+  const trackEl = document.createElement("div");
+  trackEl.className = "progress-track";
+  const fillEl = document.createElement("div");
+  fillEl.className = "progress-fill";
+  trackEl.appendChild(fillEl);
+
+  meta.append(nameEl, subEl, trackEl);
+  li.appendChild(meta);
+
+  const badgeEl = document.createElement("span");
+  badgeEl.className = "badge badge-queued tabular";
+  badgeEl.textContent = "Queued";
+  li.appendChild(badgeEl);
+
+  item._els = { li, nameEl, subEl, fillEl, badgeEl };
+  return li;
+}
+
+function updateQueueItemElement(item) {
+  if (!item._els) return;
+  const { nameEl, subEl, fillEl, badgeEl } = item._els;
+  const itemPct = item.file.size > 0 ? Math.min(100, Math.round((item.loaded / item.file.size) * 100)) : 100;
+
+  nameEl.textContent = item.savedName || item.file.name;
+  subEl.textContent = `${formatBytes(item.file.size)}${item.message ? " · " + item.message : ""}`;
+  fillEl.style.width = `${itemPct}%`;
+
+  const [cls, defaultLabel] = BADGE_MAP[item.status] || ["badge-queued", item.status];
+  badgeEl.className = `badge ${cls} tabular`;
+  badgeEl.textContent = item.status === "uploading" ? `${itemPct}%` : defaultLabel;
+}
+
+function updateQueueSummary() {
   const items = state.queue;
   el.queueCard.classList.toggle("hidden", items.length === 0);
   if (items.length === 0) return;
@@ -224,49 +328,12 @@ function renderQueue() {
   el.overallProgressFill.style.width = `${pct}%`;
   el.queueSummary.textContent = `${items.length} selected · ${savedCount} saved · ${dupCount} skipped · ${errCount} failed`;
   el.retryFailedBtn.classList.toggle("hidden", errCount === 0);
+}
 
-  el.queueList.innerHTML = "";
-  for (const item of items) {
-    const li = document.createElement("li");
-    li.className = "queue-item";
-
-    if (item.thumbUrl) {
-      const img = document.createElement("img");
-      img.className = "thumb";
-      img.src = item.thumbUrl;
-      img.alt = item.file.name;
-      li.appendChild(img);
-    } else {
-      const icon = document.createElement("div");
-      icon.className = "thumb";
-      icon.textContent = item.file.type.startsWith("video/") ? "VID" : "FILE";
-      li.appendChild(icon);
-    }
-
-    const meta = document.createElement("div");
-    meta.className = "queue-meta";
-    const itemPct = item.file.size > 0 ? Math.min(100, Math.round((item.loaded / item.file.size) * 100)) : 100;
-    meta.innerHTML = `
-      <div class="queue-name">${escapeHtml(item.savedName || item.file.name)}</div>
-      <div class="queue-sub tabular">${formatBytes(item.file.size)}${item.message ? " · " + escapeHtml(item.message) : ""}</div>
-      <div class="progress-track"><div class="progress-fill" style="width:${itemPct}%"></div></div>
-    `;
-    li.appendChild(meta);
-
-    const badge = document.createElement("span");
-    const badgeMap = {
-      queued: ["badge-queued", "Queued"],
-      uploading: ["badge-uploading", `${itemPct}%`],
-      saved: ["badge-saved", "Saved"],
-      duplicate: ["badge-duplicate", "Duplicate"],
-      error: ["badge-error", "Failed"],
-    };
-    const [cls, label] = badgeMap[item.status] || ["badge-queued", item.status];
-    badge.className = `badge ${cls} tabular`;
-    badge.textContent = label;
-    li.appendChild(badge);
-
-    el.queueList.appendChild(li);
+function releaseItemThumbnail(item) {
+  if (item.thumbUrl) {
+    URL.revokeObjectURL(item.thumbUrl);
+    item.thumbUrl = null;
   }
 }
 
@@ -283,7 +350,8 @@ function startUpload(item) {
   item.loaded = 0;
   item.message = "";
   state.activeUploads += 1;
-  renderQueue();
+  updateQueueItemElement(item);
+  updateQueueSummary();
 
   const xhr = new XMLHttpRequest();
   xhr.open("POST", "/api/upload");
@@ -296,10 +364,15 @@ function startUpload(item) {
     xhr.setRequestHeader("X-Auth-Pin", pin);
   }
 
+  let lastProgressPaint = 0;
   xhr.upload.onprogress = (evt) => {
-    if (evt.lengthComputable) {
-      item.loaded = evt.loaded;
-      renderQueue();
+    if (!evt.lengthComputable) return;
+    item.loaded = evt.loaded;
+    const now = performance.now();
+    if (now - lastProgressPaint >= 100 || evt.loaded >= evt.total) {
+      lastProgressPaint = now;
+      updateQueueItemElement(item);
+      updateQueueSummary();
     }
   };
 
@@ -324,7 +397,10 @@ function startUpload(item) {
         item.status = "saved";
         item.loaded = item.file.size;
       }
-      fetchInfo();
+      if (state.queue.length > MAX_THUMBNAIL_PREVIEWS && item.status !== "error") {
+        releaseItemThumbnail(item);
+      }
+      scheduleInfoRefresh();
     } else {
       item.status = "error";
       try {
@@ -334,7 +410,8 @@ function startUpload(item) {
         item.message = `HTTP ${xhr.status}`;
       }
     }
-    renderQueue();
+    updateQueueItemElement(item);
+    updateQueueSummary();
     pumpQueue();
   };
 
@@ -342,7 +419,8 @@ function startUpload(item) {
     state.activeUploads -= 1;
     item.status = "error";
     item.message = "Connection failed. Check Wi-Fi.";
-    renderQueue();
+    updateQueueItemElement(item);
+    updateQueueSummary();
     pumpQueue();
   };
 
@@ -350,12 +428,63 @@ function startUpload(item) {
 }
 
 function enqueueFiles(fileList) {
-  const files = Array.from(fileList || []);
-  if (files.length === 0) return;
+  const incoming = Array.from(fileList || []);
+  if (incoming.length === 0) return;
 
-  for (const file of files) {
-    const thumbUrl = file.type.startsWith("image/") ? URL.createObjectURL(file) : null;
-    state.queue.push({
+  hideNotice(el.mobileAlert);
+
+  const maxBatchFiles = (state.info && state.info.max_batch_files) || 500;
+  const maxFileMb = (state.info && state.info.max_file_size_mb) || 4096;
+  const maxBytes = maxFileMb * 1024 * 1024;
+  const pendingCount = state.queue.filter(
+    (item) => item.status === "queued" || item.status === "uploading"
+  ).length;
+  const availableSlots = Math.max(0, maxBatchFiles - pendingCount);
+
+  if (availableSlots === 0) {
+    showNotice(
+      el.mobileAlert,
+      `Queue limit reached (${maxBatchFiles} pending files). Wait for current uploads to finish before adding more.`,
+      true
+    );
+    return;
+  }
+
+  let batchTrimmed = 0;
+  let filesToCheck = incoming;
+  if (incoming.length > availableSlots) {
+    batchTrimmed = incoming.length - availableSlots;
+    filesToCheck = incoming.slice(0, availableSlots);
+  }
+
+  let oversizedCount = 0;
+  const accepted = [];
+  for (const file of filesToCheck) {
+    if (file.size > maxBytes) {
+      oversizedCount += 1;
+      continue;
+    }
+    accepted.push(file);
+  }
+
+  const warnings = [];
+  if (batchTrimmed > 0) {
+    warnings.push(`Added ${filesToCheck.length} files (${batchTrimmed} deferred — max ${maxBatchFiles} per batch).`);
+  }
+  if (oversizedCount > 0) {
+    warnings.push(`Skipped ${oversizedCount} file(s) exceeding the ${maxFileMb} MB size limit.`);
+  }
+  if (warnings.length > 0) {
+    showNotice(el.mobileAlert, warnings.join(" "), true);
+  }
+
+  if (accepted.length === 0) return;
+
+  const fragment = document.createDocumentFragment();
+  const useThumbs = state.queue.length + accepted.length <= MAX_THUMBNAIL_PREVIEWS;
+  for (const file of accepted) {
+    const thumbUrl = useThumbs && file.type.startsWith("image/") ? URL.createObjectURL(file) : null;
+    const item = {
       id: crypto.randomUUID ? crypto.randomUUID() : String(Math.random()),
       file,
       thumbUrl,
@@ -363,9 +492,14 @@ function enqueueFiles(fileList) {
       status: "queued",
       message: "",
       savedName: null,
-    });
+      _els: null,
+    };
+    state.queue.push(item);
+    fragment.appendChild(createQueueItemElement(item));
   }
-  renderQueue();
+
+  el.queueList.appendChild(fragment);
+  updateQueueSummary();
   pumpQueue();
 }
 
@@ -404,21 +538,25 @@ el.retryFailedBtn.addEventListener("click", () => {
       item.status = "queued";
       item.loaded = 0;
       item.message = "";
+      updateQueueItemElement(item);
     }
   }
-  renderQueue();
+  updateQueueSummary();
   pumpQueue();
 });
 
 el.clearDoneBtn.addEventListener("click", () => {
   state.queue = state.queue.filter((item) => {
     const keep = item.status === "queued" || item.status === "uploading" || item.status === "error";
-    if (!keep && item.thumbUrl) {
-      URL.revokeObjectURL(item.thumbUrl);
+    if (!keep) {
+      releaseItemThumbnail(item);
+      if (item._els && item._els.li) {
+        item._els.li.remove();
+      }
     }
     return keep;
   });
-  renderQueue();
+  updateQueueSummary();
 });
 
 el.networkSelect.addEventListener("change", (e) => {
@@ -435,8 +573,10 @@ el.copyUrlBtn.addEventListener("click", async () => {
   }
 });
 
-el.saveDirInput.addEventListener("input", () => { state.configDirty = true; });
-el.organizeByDateInput.addEventListener("change", () => { state.configDirty = true; });
+for (const field of [el.saveDirInput, el.organizeByDateInput, el.maxBatchInput, el.maxFileMbInput]) {
+  field.addEventListener("input", () => { state.configDirty = true; });
+  field.addEventListener("change", () => { state.configDirty = true; });
+}
 
 el.configForm.addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -448,6 +588,8 @@ el.configForm.addEventListener("submit", async (e) => {
         save_dir: el.saveDirInput.value.trim(),
         organize_by_date: el.organizeByDateInput.checked,
         pin: el.pinConfigInput.value.trim(),
+        max_batch_files: Number(el.maxBatchInput.value) || 500,
+        max_file_size_mb: Number(el.maxFileMbInput.value) || 4096,
       }),
     });
     const data = await res.json();

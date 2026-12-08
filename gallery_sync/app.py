@@ -144,6 +144,8 @@ def create_app(config_path: Path = CONFIG_PATH, index_path: Path = INDEX_PATH) -
                 "save_dir": str(save_dir),
                 "organize_by_date": cfg.organize_by_date,
                 "port": cfg.port,
+                "max_batch_files": cfg.max_batch_files,
+                "max_file_size_mb": cfg.max_file_size_mb,
                 "primary_url": primary_url,
                 "urls": urls,
                 "live_url": live_url,
@@ -223,6 +225,8 @@ def create_app(config_path: Path = CONFIG_PATH, index_path: Path = INDEX_PATH) -
         cfg.save_dir = str(resolved_dir)
         cfg.organize_by_date = payload.organize_by_date
         cfg.pin = new_pin
+        cfg.max_batch_files = payload.max_batch_files
+        cfg.max_file_size_mb = payload.max_file_size_mb
         save_config(cfg, app.state.config_path)
 
         return JSONResponse(
@@ -231,6 +235,8 @@ def create_app(config_path: Path = CONFIG_PATH, index_path: Path = INDEX_PATH) -
                 "save_dir": cfg.save_dir,
                 "organize_by_date": cfg.organize_by_date,
                 "pin_required": bool(cfg.pin),
+                "max_batch_files": cfg.max_batch_files,
+                "max_file_size_mb": cfg.max_file_size_mb,
             }
         )
 
@@ -266,6 +272,13 @@ def create_app(config_path: Path = CONFIG_PATH, index_path: Path = INDEX_PATH) -
         mtime_ms = _parse_positive_float(request.headers.get("X-Last-Modified"))
         mtime_sec = mtime_ms / 1000.0 if mtime_ms is not None else None
         expected_size = _parse_positive_int(request.headers.get("X-File-Size"))
+        max_bytes = cfg.max_file_size_mb * 1024 * 1024
+        declared_size = expected_size or _parse_positive_int(request.headers.get("Content-Length"))
+        if declared_size is not None and declared_size > max_bytes:
+            raise HTTPException(
+                status_code=413,
+                detail=f"File exceeds max upload limit ({cfg.max_file_size_mb} MB)",
+            )
 
         target_dir = base_dir
         if cfg.organize_by_date:
@@ -274,7 +287,7 @@ def create_app(config_path: Path = CONFIG_PATH, index_path: Path = INDEX_PATH) -
             target_dir.mkdir(parents=True, exist_ok=True)
 
         tmp_path, digest, total_bytes = await stream_to_temp_file(
-            request.stream(), target_dir, expected_size
+            request.stream(), target_dir, expected_size, max_bytes=max_bytes
         )
         index_key = f"{base_dir}::{digest}"
 

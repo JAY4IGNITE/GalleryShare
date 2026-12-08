@@ -114,8 +114,9 @@ async def stream_to_temp_file(
     chunks: AsyncIterator[bytes],
     target_dir: Path,
     expected_size: int | None,
+    max_bytes: int | None = None,
 ) -> tuple[Path, str, int]:
-    """Stream incoming bytes to a temp file while computing SHA-256 and verifying byte count."""
+    """Stream incoming bytes to a temp file while computing SHA-256 and verifying byte limits."""
     tmp_path = target_dir / f".upload_{uuid.uuid4().hex}.tmp"
     hasher = hashlib.sha256()
     total_bytes = 0
@@ -125,9 +126,17 @@ async def stream_to_temp_file(
             async for chunk in chunks:
                 if not chunk:
                     continue
+                total_bytes += len(chunk)
+                if max_bytes is not None and total_bytes > max_bytes:
+                    raise HTTPException(
+                        status_code=413,
+                        detail=f"File exceeds max upload limit ({max_bytes // (1024 * 1024)} MB)",
+                    )
                 handle.write(chunk)
                 hasher.update(chunk)
-                total_bytes += len(chunk)
+    except HTTPException:
+        tmp_path.unlink(missing_ok=True)
+        raise
     except Exception as exc:
         tmp_path.unlink(missing_ok=True)
         raise HTTPException(status_code=500, detail=f"Upload interrupted: {exc}") from exc

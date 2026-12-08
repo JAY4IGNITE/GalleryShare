@@ -227,3 +227,35 @@ def test_pwa_assets_served(tmp_path: Path) -> None:
             res = client.get(icon_path)
             assert res.status_code == 200
             assert len(res.content) > 0
+
+
+def test_bulk_upload_limits_config_and_enforcement(tmp_path: Path) -> None:
+    client, save_dir, _ = make_test_client(tmp_path)
+    with client:
+        info = client.get("/api/info").json()
+        assert info["max_batch_files"] == 500
+        assert info["max_file_size_mb"] == 4096
+
+        cfg_res = client.post(
+            "/api/config",
+            json={
+                "save_dir": str(save_dir),
+                "organize_by_date": False,
+                "pin": "",
+                "max_batch_files": 1200,
+                "max_file_size_mb": 1,
+            },
+        )
+        assert cfg_res.status_code == 200
+        assert cfg_res.json()["max_batch_files"] == 1200
+        assert cfg_res.json()["max_file_size_mb"] == 1
+
+        oversized = b"x" * (1024 * 1024 + 10)
+        res = client.post(
+            "/api/upload",
+            content=oversized,
+            headers={"X-File-Name": "too_big.mp4"},
+        )
+        assert res.status_code == 413
+        assert not (save_dir / "too_big.mp4").exists()
+        assert list(save_dir.glob(".upload_*.tmp")) == []
