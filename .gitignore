@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.sync_index.json
+SavedPhotos/
+config.json
+build/
+dist/
+*.spec
