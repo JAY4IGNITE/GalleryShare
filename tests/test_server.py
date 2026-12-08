@@ -222,7 +222,7 @@ def test_pwa_assets_served(tmp_path: Path) -> None:
         assert sw.status_code == 200
         assert "share-target" in sw.text
 
-        for icon_path in ("/icon.svg", "/icon-192.png", "/icon-512.png"):
+        for icon_path in ("/icon.svg", "/icon-192.png", "/icon-512.png", "/static/styles.css", "/static/app.js"):
             res = client.get(icon_path)
             assert res.status_code == 200
             assert len(res.content) > 0
