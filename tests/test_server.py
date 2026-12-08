@@ -130,6 +130,7 @@ def test_info_and_qr_endpoints(tmp_path: Path) -> None:
 
         qr = client.get("/api/qr.svg")
         assert qr.status_code == 200
+        assert 'xmlns="http://www.w3.org/2000/svg"' in qr.text
         assert "<svg" in qr.text
 
 

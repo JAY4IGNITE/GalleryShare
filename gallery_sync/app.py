@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+import io
 import os
 from pathlib import Path
 import subprocess
@@ -92,7 +93,7 @@ def create_app(config_path: Path = CONFIG_PATH, index_path: Path = INDEX_PATH) -
 
     @app.get("/", response_class=HTMLResponse)
     async def index() -> FileResponse:
-        return FileResponse(STATIC_DIR / "index.html")
+        return FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-store"})
 
     @app.get("/manifest.webmanifest")
     async def manifest() -> FileResponse:
@@ -171,8 +172,13 @@ def create_app(config_path: Path = CONFIG_PATH, index_path: Path = INDEX_PATH) -
         )
         target_url = url if (url and url in allowed_urls) else default_url
         qr = segno.make(target_url, error="m")
-        svg_bytes = qr.svg_inline(scale=6, border=2, dark="#111827", light="#ffffff")
-        return Response(content=svg_bytes, media_type="image/svg+xml")
+        buf = io.BytesIO()
+        qr.save(buf, kind="svg", scale=6, border=2, dark="#1d1d1f", light="#ffffff")
+        return Response(
+            content=buf.getvalue(),
+            media_type="image/svg+xml",
+            headers={"Cache-Control": "no-store"},
+        )
 
     @app.post("/api/tunnel/start")
     async def start_tunnel(request: Request) -> JSONResponse:

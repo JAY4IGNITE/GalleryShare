@@ -10,7 +10,7 @@
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/icon-192.png" />
-  <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="stylesheet" href="/static/styles.css?v=3" />
   <title>GallerySync</title>
 </head>
 <body>
@@ -42,7 +42,7 @@
   </header>
 
   <div class="container">
-    <main id="mobileView" class="view-stack">
+    <main id="mobileView" class="view-stack mobile-shell">
       <section class="surface-card upload-card" id="dropZone">
         <div class="card-head">
           <h2>Send media</h2>
@@ -50,7 +50,7 @@
         </div>
 
         <div class="inset-group">
-          <div class="inset-row">
+          <div class="inset-row inset-row-stack">
             <span class="row-label">
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg>
               <span>Destination</span>
@@ -59,7 +59,7 @@
           </div>
         </div>
 
-        <div id="pinCard" class="field-block hidden">
+        <div id="pinCard" class="field-block pin-block hidden">
           <label class="field-label" for="mobilePinInput">Access PIN</label>
           <div class="input-with-icon">
             <svg class="icon input-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
@@ -84,7 +84,7 @@
             </button>
           </div>
 
-          <p class="picker-hint">Original resolution, EXIF data, and capture dates are preserved. Use Original Files to bypass OS gallery conversion for RAW or HDR video.</p>
+          <p class="picker-hint">Original resolution, EXIF data, and capture dates are preserved. Use Original Files to bypass OS conversion for RAW or HDR video.</p>
 
           <input id="fileInputAll" class="hidden" type="file" accept="image/*,video/*" multiple />
           <input id="fileInputImages" class="hidden" type="file" accept="image/*" multiple />
@@ -114,19 +114,21 @@
 
     <section id="laptopView" class="view-stack hidden">
       <div class="bento-grid">
-        <article class="surface-card">
+        <article class="surface-card connect-card">
           <div class="card-head">
             <h2>Connect device</h2>
-            <p class="card-desc">Scan with your phone camera to open the uploader.</p>
+            <p class="card-desc">Scan this QR code with your phone camera.</p>
           </div>
 
-          <div class="qr-frame">
-            <img id="qrImage" alt="QR code to open the mobile gallery uploader" />
+          <div class="qr-stage">
+            <div class="qr-frame">
+              <img id="qrImage" width="168" height="168" alt="QR code to open the mobile gallery uploader" />
+            </div>
           </div>
 
           <div class="url-bar">
             <input id="lanUrlInput" type="text" readonly aria-label="Mobile upload URL" />
-            <button id="copyUrlBtn" class="btn btn-secondary btn-sm" type="button">Copy</button>
+            <button id="copyUrlBtn" class="btn btn-secondary btn-copy" type="button">Copy</button>
           </div>
 
           <div id="networkSelectGroup" class="field-block hidden">
@@ -149,71 +151,77 @@
           <div id="tunnelAlert" class="inline-notice hidden" role="status"></div>
         </article>
 
-        <article class="surface-card">
-          <div class="card-head">
-            <h2>Destination &amp; security</h2>
-            <p class="card-desc">Choose where incoming photos and videos are stored.</p>
-          </div>
-
-          <div id="remoteConfigNotice" class="inline-notice is-error hidden">
-            Settings can only be modified directly from this computer.
-          </div>
-
-          <form id="configForm" class="settings-form">
-            <div class="field-block">
-              <label class="field-label" for="saveDirInput">Save folder</label>
-              <input id="saveDirInput" class="mono-input" type="text" placeholder="C:\GalleryBackup" required />
+        <div class="right-column">
+          <article class="surface-card">
+            <div class="card-head">
+              <h2>Destination &amp; security</h2>
+              <p class="card-desc">Choose where incoming media is stored on this computer.</p>
             </div>
 
-            <div class="inset-group">
-              <label class="inset-row toggle-row" for="organizeByDateInput">
-                <span>
-                  <span class="toggle-title">Organize by month</span>
-                  <span class="toggle-sub">Sort into YYYY-MM subfolders</span>
-                </span>
-                <span class="switch">
-                  <input id="organizeByDateInput" type="checkbox" />
-                  <span class="switch-slider" aria-hidden="true"></span>
-                </span>
-              </label>
+            <div id="remoteConfigNotice" class="inline-notice is-error hidden">
+              Settings can only be modified directly from this computer.
             </div>
 
-            <div class="field-block">
-              <label class="field-label" for="pinConfigInput">Upload PIN</label>
-              <input id="pinConfigInput" type="text" placeholder="Optional — required for remote tunnel" autocomplete="off" />
+            <form id="configForm" class="settings-form">
+              <div class="field-block">
+                <label class="field-label" for="saveDirInput">Save folder</label>
+                <input id="saveDirInput" class="mono-input" type="text" placeholder="C:\GalleryBackup" required />
+              </div>
+
+              <div class="inset-group">
+                <label class="inset-row toggle-row" for="organizeByDateInput">
+                  <span>
+                    <span class="toggle-title">Organize by month</span>
+                    <span class="toggle-sub">Sort into YYYY-MM subfolders</span>
+                  </span>
+                  <span class="switch">
+                    <input id="organizeByDateInput" type="checkbox" />
+                    <span class="switch-slider" aria-hidden="true"></span>
+                  </span>
+                </label>
+              </div>
+
+              <div class="field-block">
+                <label class="field-label" for="pinConfigInput">Upload PIN</label>
+                <input id="pinConfigInput" type="text" placeholder="Optional — required for remote tunnel" autocomplete="off" />
+              </div>
+
+              <div class="btn-row form-actions">
+                <button id="saveConfigBtn" class="btn btn-primary" type="submit">Save Changes</button>
+                <button id="openFolderBtn" class="btn btn-secondary" type="button">Show in Explorer</button>
+              </div>
+            </form>
+
+            <div id="configAlert" class="inline-notice hidden" role="status"></div>
+          </article>
+
+          <article class="surface-card overview-card">
+            <div class="overview-head">
+              <h2>Storage</h2>
+              <span id="statsSaveDir" class="mono-text overview-path"></span>
             </div>
 
-            <div class="btn-row form-actions">
-              <button id="saveConfigBtn" class="btn btn-primary" type="submit">Save Changes</button>
-              <button id="openFolderBtn" class="btn btn-secondary" type="button">Show in Explorer</button>
+            <div class="metrics-strip">
+              <div class="metric-cell">
+                <span class="metric-label">Files</span>
+                <span id="statFileCount" class="metric-value tabular">0</span>
+              </div>
+              <div class="metric-cell">
+                <span class="metric-label">Total size</span>
+                <span id="statTotalBytes" class="metric-value tabular">0 B</span>
+              </div>
+              <div class="metric-cell">
+                <span class="metric-label">This session</span>
+                <span id="statSessionUploads" class="metric-value tabular">0</span>
+              </div>
             </div>
-          </form>
-
-          <div id="configAlert" class="inline-notice hidden" role="status"></div>
-        </article>
+          </article>
+        </div>
       </div>
 
       <article class="surface-card">
-        <div class="storage-head">
-          <div>
-            <h2>Storage</h2>
-            <p class="card-desc mono-text" id="statsSaveDir"></p>
-          </div>
-        </div>
-
-        <div class="metrics-strip">
-          <div class="metric-cell">
-            <span class="metric-label">Files</span>
-            <span id="statFileCount" class="metric-value tabular">0</span>
-          </div>
-          <div class="metric-cell">
-            <span class="metric-label">Total size</span>
-            <span id="statTotalBytes" class="metric-value tabular">0 B</span>
-          </div>
-          <div class="metric-cell">
-            <span class="metric-label">This session</span>
-            <span id="statSessionUploads" class="metric-value tabular">0</span>
-          </div>
+        <div class="card-head">
+          <h2>Recent transfers</h2>
         </div>
 
         <div class="table-scroll">
@@ -242,6 +250,6 @@
     </section>
   </div>
 
-  <script src="/static/app.js" defer></script>
+  <script src="/static/app.js?v=3" defer></script>
 </body>
 </html>
