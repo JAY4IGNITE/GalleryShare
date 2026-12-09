@@ -31,6 +31,7 @@ from .config import (
 from .network import TunnelManager, find_cloudflared, get_lan_ipv4_addresses, is_local_request
 from .storage import (
     OutboxManager,
+    category_folder_name,
     load_hash_index,
     sanitize_filename,
     save_hash_index,
@@ -178,6 +179,7 @@ def create_app(
                 "pin_required": bool(cfg.pin),
                 "authenticated": authenticated,
                 "save_dir": str(save_dir),
+                "organize_by_category": cfg.organize_by_category,
                 "organize_by_date": cfg.organize_by_date,
                 "port": cfg.port,
                 "max_batch_files": cfg.max_batch_files,
@@ -337,6 +339,7 @@ def create_app(
             app.state.tunnel.stop()
 
         cfg.save_dir = str(resolved_dir)
+        cfg.organize_by_category = payload.organize_by_category
         cfg.organize_by_date = payload.organize_by_date
         cfg.pin = new_pin
         cfg.max_batch_files = payload.max_batch_files
@@ -347,6 +350,7 @@ def create_app(
             {
                 "status": "ok",
                 "save_dir": cfg.save_dir,
+                "organize_by_category": cfg.organize_by_category,
                 "organize_by_date": cfg.organize_by_date,
                 "pin_required": bool(cfg.pin),
                 "max_batch_files": cfg.max_batch_files,
@@ -395,10 +399,12 @@ def create_app(
             )
 
         target_dir = base_dir
+        if cfg.organize_by_category:
+            target_dir = target_dir / category_folder_name(safe_name)
         if cfg.organize_by_date:
             dt = datetime.fromtimestamp(mtime_sec) if mtime_sec is not None else datetime.now()
-            target_dir = base_dir / f"{dt.year:04d}-{dt.month:02d}"
-            target_dir.mkdir(parents=True, exist_ok=True)
+            target_dir = target_dir / f"{dt.year:04d}-{dt.month:02d}"
+        target_dir.mkdir(parents=True, exist_ok=True)
 
         tmp_path, digest, total_bytes = await stream_to_temp_file(
             request.stream(), target_dir, expected_size, max_bytes=max_bytes

@@ -55,6 +55,7 @@ const el = {
   remoteConfigNotice: document.getElementById("remoteConfigNotice"),
   configForm: document.getElementById("configForm"),
   saveDirInput: document.getElementById("saveDirInput"),
+  organizeByCategoryInput: document.getElementById("organizeByCategoryInput"),
   organizeByDateInput: document.getElementById("organizeByDateInput"),
   pinConfigInput: document.getElementById("pinConfigInput"),
   maxBatchInput: document.getElementById("maxBatchInput"),
@@ -310,7 +311,10 @@ async function fetchInfo() {
       applyDeviceMode(Boolean(info.is_local));
     }
 
-    const dirSuffix = info.organize_by_date ? " (YYYY-MM)" : "";
+    const tags = [];
+    if (info.organize_by_category !== false) tags.push("Images/Videos/PDFs");
+    if (info.organize_by_date) tags.push("YYYY-MM");
+    const dirSuffix = tags.length ? ` (${tags.join(" · ")})` : "";
     el.mobileSaveDir.textContent = `${info.save_dir}${dirSuffix}`;
     el.pinCard.classList.toggle("hidden", !info.pin_required);
 
@@ -320,6 +324,7 @@ async function fetchInfo() {
 
     if (!state.configDirty) {
       el.saveDirInput.value = info.save_dir;
+      el.organizeByCategoryInput.checked = info.organize_by_category !== false;
       el.organizeByDateInput.checked = Boolean(info.organize_by_date);
       el.maxBatchInput.value = String(maxBatch);
       el.maxFileMbInput.value = String(maxMb);
@@ -329,6 +334,7 @@ async function fetchInfo() {
     el.saveConfigBtn.disabled = !info.is_local;
     el.openFolderBtn.disabled = !info.is_local;
     el.saveDirInput.readOnly = !info.is_local;
+    el.organizeByCategoryInput.disabled = !info.is_local;
     el.organizeByDateInput.disabled = !info.is_local;
     el.pinConfigInput.disabled = !info.is_local;
     el.maxBatchInput.disabled = !info.is_local;
@@ -850,7 +856,7 @@ el.copyUrlBtn.addEventListener("click", async () => {
   }
 });
 
-for (const field of [el.saveDirInput, el.organizeByDateInput, el.maxBatchInput, el.maxFileMbInput]) {
+for (const field of [el.saveDirInput, el.organizeByCategoryInput, el.organizeByDateInput, el.maxBatchInput, el.maxFileMbInput]) {
   field.addEventListener("input", () => { state.configDirty = true; });
   field.addEventListener("change", () => { state.configDirty = true; });
 }
@@ -863,6 +869,7 @@ el.configForm.addEventListener("submit", async (e) => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         save_dir: el.saveDirInput.value.trim(),
+        organize_by_category: el.organizeByCategoryInput.checked,
         organize_by_date: el.organizeByDateInput.checked,
         pin: el.pinConfigInput.value.trim(),
         max_batch_files: Number(el.maxBatchInput.value) || 500,

@@ -40,8 +40,8 @@ def test_upload_stores_in_fixed_folder_and_deduplicates(tmp_path: Path) -> None:
         assert res1.status_code == 200
         body1 = res1.json()
         assert body1["status"] == "saved"
-        assert body1["filename"] == "IMG_2026_01.jpg"
-        saved_file = save_dir / "IMG_2026_01.jpg"
+        assert body1["filename"] == "Images/IMG_2026_01.jpg"
+        saved_file = save_dir / "Images" / "IMG_2026_01.jpg"
         assert saved_file.exists()
         assert saved_file.read_bytes() == content
         assert int(saved_file.stat().st_mtime) == int(mtime_ms / 1000)
@@ -65,8 +65,8 @@ def test_upload_stores_in_fixed_folder_and_deduplicates(tmp_path: Path) -> None:
         assert res3.status_code == 200
         body3 = res3.json()
         assert body3["status"] == "saved"
-        assert body3["filename"] == "IMG_2026_01 (1).jpg"
-        assert (save_dir / "IMG_2026_01 (1).jpg").read_bytes() == different
+        assert body3["filename"] == "Images/IMG_2026_01 (1).jpg"
+        assert (save_dir / "Images" / "IMG_2026_01 (1).jpg").read_bytes() == different
 
 
 def test_filename_sanitization_prevents_path_traversal(tmp_path: Path) -> None:
@@ -79,9 +79,8 @@ def test_filename_sanitization_prevents_path_traversal(tmp_path: Path) -> None:
         )
         assert res.status_code == 200
         saved_name = res.json()["filename"]
-        assert "/" not in saved_name and "\\" not in saved_name
-        assert saved_name == "_CON.jpg"
-        assert (save_dir / "_CON.jpg").exists()
+        assert saved_name == "Images/_CON.jpg"
+        assert (save_dir / "Images" / "_CON.jpg").exists()
 
 
 def test_config_update_restricted_to_localhost(tmp_path: Path) -> None:
@@ -115,8 +114,8 @@ def test_config_update_restricted_to_localhost(tmp_path: Path) -> None:
             headers={"X-File-Name": "pic.png", "X-Last-Modified": str(mtime_ms), "X-Auth-Pin": "1234"},
         )
         assert auth.status_code == 200
-        assert auth.json()["filename"] == "2026-07/pic.png"
-        assert (new_dir / "2026-07" / "pic.png").exists()
+        assert auth.json()["filename"] == "Images/2026-07/pic.png"
+        assert (new_dir / "Images" / "2026-07" / "pic.png").exists()
 
 
 def test_info_and_qr_endpoints(tmp_path: Path) -> None:
@@ -160,7 +159,7 @@ def test_upload_rejects_size_mismatch_and_saves_exact_bytes(tmp_path: Path) -> N
         )
         assert exact.status_code == 200
         assert exact.json()["bytes"] == len(payload)
-        assert (save_dir / "photo.heic").read_bytes() == payload
+        assert (save_dir / "Images" / "photo.heic").read_bytes() == payload
 
 
 def test_proxied_localhost_requests_cannot_access_config_or_bypass_pin(tmp_path: Path) -> None:
@@ -285,7 +284,7 @@ def test_bidirectional_any_file_sharing_and_pin_auth(tmp_path: Path) -> None:
             },
         )
         assert up_res.status_code == 200
-        assert (save_dir / "notes.pdf").read_bytes() == pdf_bytes
+        assert (save_dir / "PDFs" / "notes.pdf").read_bytes() == pdf_bytes
 
         # 2. Remote client cannot push to or delete from laptop outbox.
         denied_post = remote_client.post(
@@ -337,3 +336,35 @@ def test_bidirectional_any_file_sharing_and_pin_auth(tmp_path: Path) -> None:
         del_res = local_client.delete(f"/api/outbox/{file_id}")
         assert del_res.status_code == 200
         assert local_client.get("/api/outbox").json()["files"] == []
+
+
+def test_category_subfolders_and_toggle(tmp_path: Path) -> None:
+    client, save_dir, _ = make_test_client(tmp_path)
+    samples = [
+        ("shot.jpg", "Images"),
+        ("clip.mp4", "Videos"),
+        ("manual.pdf", "PDFs"),
+        ("report.docx", "Documents"),
+        ("voice.m4a", "Audio"),
+        ("bundle.zip", "Archives"),
+        ("installer.apk", "Apps"),
+        ("data.bin", "Other"),
+    ]
+    with client:
+        for idx, (filename, folder) in enumerate(samples):
+            payload = f"content-{idx}".encode()
+            res = client.post("/api/upload", content=payload, headers={"X-File-Name": filename})
+            assert res.status_code == 200
+            assert res.json()["filename"] == f"{folder}/{filename}"
+            assert (save_dir / folder / filename).read_bytes() == payload
+
+        # Disabling organize_by_category should store files directly in save_dir.
+        cfg_res = client.post(
+            "/api/config",
+            json={"save_dir": str(save_dir), "organize_by_category": False, "organize_by_date": False, "pin": ""},
+        )
+        assert cfg_res.status_code == 200
+        flat_res = client.post("/api/upload", content=b"flat-pdf", headers={"X-File-Name": "flat.pdf"})
+        assert flat_res.status_code == 200
+        assert flat_res.json()["filename"] == "flat.pdf"
+        assert (save_dir / "flat.pdf").read_bytes() == b"flat-pdf"

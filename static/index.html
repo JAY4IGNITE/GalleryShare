@@ -10,7 +10,7 @@
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/icon-192.png" />
-  <link rel="stylesheet" href="/static/styles.css?v=7" />
+  <link rel="stylesheet" href="/static/styles.css?v=8" />
   <title>GallerySync</title>
 </head>
 <body>
@@ -188,6 +188,17 @@
               </div>
 
               <div class="inset-group">
+                <label class="inset-row toggle-row" for="organizeByCategoryInput">
+                  <span>
+                    <span class="toggle-title">Organize by file type</span>
+                    <span class="toggle-sub">Images, Videos, PDFs, Documents, etc.</span>
+                  </span>
+                  <span class="switch">
+                    <input id="organizeByCategoryInput" type="checkbox" checked />
+                    <span class="switch-slider" aria-hidden="true"></span>
+                  </span>
+                </label>
+
                 <label class="inset-row toggle-row" for="organizeByDateInput">
                   <span>
                     <span class="toggle-title">Organize by month</span>
@@ -310,6 +321,6 @@
     </section>
   </div>
 
-  <script src="/static/app.js?v=7" defer></script>
+  <script src="/static/app.js?v=8" defer></script>
 </body>
 </html>

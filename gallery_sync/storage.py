@@ -155,24 +155,35 @@ async def stream_to_temp_file(
     return tmp_path, hasher.hexdigest(), total_bytes
 
 
+_CATEGORY_RULES: tuple[tuple[str, str, set[str]], ...] = (
+    ("PDFs", "PDF", {"pdf"}),
+    ("Images", "IMG", {"jpg", "jpeg", "png", "gif", "webp", "bmp", "tif", "tiff", "heic", "heif", "avif", "svg", "dng", "raw", "cr2", "nef", "arw", "orf", "rw2"}),
+    ("Videos", "VID", {"mp4", "mov", "mkv", "avi", "webm", "m4v", "3gp", "wmv", "flv", "ts", "mts"}),
+    ("Documents", "DOC", {"doc", "docx", "txt", "md", "rtf", "odt", "csv", "xls", "xlsx", "ppt", "pptx", "ods", "odp", "epub"}),
+    ("Audio", "AUD", {"mp3", "wav", "m4a", "flac", "aac", "ogg", "opus", "wma"}),
+    ("Archives", "ZIP", {"zip", "rar", "7z", "tar", "gz", "bz2", "xz"}),
+    ("Apps", "APK", {"apk", "xapk", "exe", "msi", "dmg", "appimage"}),
+)
+_EXT_TO_CATEGORY: dict[str, tuple[str, str]] = {
+    ext: (folder, badge)
+    for folder, badge, exts in _CATEGORY_RULES
+    for ext in exts
+}
+
+
+def category_folder_name(filename: str) -> str:
+    """Return the destination subfolder name for a file based on its extension."""
+    ext = Path(filename).suffix.lower().lstrip(".")
+    folder, _ = _EXT_TO_CATEGORY.get(ext, ("Other", "FILE"))
+    return folder
+
+
 def file_type_badge(filename: str) -> str:
     """Return a short uppercase category label for UI display."""
     ext = Path(filename).suffix.lower().lstrip(".")
-    if ext == "pdf":
-        return "PDF"
-    if ext in {"zip", "rar", "7z", "tar", "gz"}:
-        return "ZIP"
-    if ext in {"doc", "docx", "txt", "md", "rtf", "odt", "csv", "xls", "xlsx", "ppt", "pptx"}:
-        return "DOC"
-    if ext in {"jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "dng", "raw", "svg"}:
-        return "IMG"
-    if ext in {"mp4", "mov", "mkv", "avi", "webm", "m4v"}:
-        return "VID"
-    if ext in {"mp3", "wav", "m4a", "flac", "aac", "ogg"}:
-        return "AUD"
-    if ext == "apk":
-        return "APK"
-    return (ext[:4].upper() if ext else "FILE")
+    if ext in _EXT_TO_CATEGORY:
+        return _EXT_TO_CATEGORY[ext][1]
+    return ext[:4].upper() if ext else "FILE"
 
 
 class OutboxManager:

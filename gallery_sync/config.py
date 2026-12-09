@@ -31,6 +31,7 @@ class AppConfig:
 
     save_dir: str = DEFAULT_SAVE_DIR
     port: int = DEFAULT_PORT
+    organize_by_category: bool = True
     organize_by_date: bool = False
     pin: str = ""
     max_batch_files: int = DEFAULT_MAX_BATCH_FILES
@@ -41,6 +42,7 @@ class ConfigUpdateRequest(BaseModel):
     """Payload for updating server configuration from localhost."""
 
     save_dir: str = Field(..., min_length=1, max_length=500)
+    organize_by_category: bool = True
     organize_by_date: bool = False
     pin: str = Field(default="", max_length=32)
     max_batch_files: int = Field(default=DEFAULT_MAX_BATCH_FILES, ge=1, le=5000)
@@ -59,6 +61,7 @@ def load_config(config_path: Path = CONFIG_PATH) -> AppConfig:
         return AppConfig(
             save_dir=str(raw.get("save_dir") or DEFAULT_SAVE_DIR),
             port=int(raw.get("port") or DEFAULT_PORT),
+            organize_by_category=bool(raw.get("organize_by_category", True)),
             organize_by_date=bool(raw.get("organize_by_date", False)),
             pin=str(raw.get("pin") or ""),
             max_batch_files=max(1, min(5000, int(raw.get("max_batch_files") or DEFAULT_MAX_BATCH_FILES))),
