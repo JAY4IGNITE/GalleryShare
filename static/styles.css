@@ -550,6 +550,31 @@ select:focus {
   padding-left: 36px;
 }
 
+.pin-entry-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.kind-chip {
+  width: 44px;
+  height: 44px;
+  border-radius: 9px;
+  background: var(--tint-soft);
+  color: var(--tint);
+  border: 1px solid var(--separator);
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.compact-empty {
+  padding: 18px 14px 10px;
+}
+
 /* Authentic iOS / macOS Switch */
 .toggle-row {
   cursor: pointer;

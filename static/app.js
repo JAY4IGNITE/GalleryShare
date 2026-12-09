@@ -22,6 +22,7 @@ const el = {
   mobileSaveDir: document.getElementById("mobileSaveDir"),
   pinCard: document.getElementById("pinCard"),
   mobilePinInput: document.getElementById("mobilePinInput"),
+  unlockPinBtn: document.getElementById("unlockPinBtn"),
   pickAllBtn: document.getElementById("pickAllBtn"),
   pickImagesBtn: document.getElementById("pickImagesBtn"),
   pickRawBtn: document.getElementById("pickRawBtn"),
@@ -36,6 +37,12 @@ const el = {
   queueList: document.getElementById("queueList"),
   retryFailedBtn: document.getElementById("retryFailedBtn"),
   clearDoneBtn: document.getElementById("clearDoneBtn"),
+  inboxCard: document.getElementById("inboxCard"),
+  inboxSummary: document.getElementById("inboxSummary"),
+  refreshInboxBtn: document.getElementById("refreshInboxBtn"),
+  inboxAuthNotice: document.getElementById("inboxAuthNotice"),
+  inboxList: document.getElementById("inboxList"),
+  inboxEmpty: document.getElementById("inboxEmpty"),
   qrImage: document.getElementById("qrImage"),
   lanUrlInput: document.getElementById("lanUrlInput"),
   copyUrlBtn: document.getElementById("copyUrlBtn"),
@@ -59,6 +66,15 @@ const el = {
   statFileCount: document.getElementById("statFileCount"),
   statTotalBytes: document.getElementById("statTotalBytes"),
   statSessionUploads: document.getElementById("statSessionUploads"),
+  laptopDropZone: document.getElementById("laptopDropZone"),
+  laptopPickBtn: document.getElementById("laptopPickBtn"),
+  laptopFileInput: document.getElementById("laptopFileInput"),
+  clearOutboxBtn: document.getElementById("clearOutboxBtn"),
+  outboxProgressWrap: document.getElementById("outboxProgressWrap"),
+  outboxProgressFill: document.getElementById("outboxProgressFill"),
+  outboxAlert: document.getElementById("outboxAlert"),
+  outboxList: document.getElementById("outboxList"),
+  outboxEmpty: document.getElementById("outboxEmpty"),
   recentFilesBody: document.getElementById("recentFilesBody"),
 };
 
@@ -72,7 +88,7 @@ const EMPTY_FILES_HTML = `
           <path d="m4 17 5-5 4 4 3-3 4 4"/>
         </svg>
         <div class="empty-title">No transfers yet</div>
-        <div class="empty-sub">Media sent from your phone will appear here.</div>
+        <div class="empty-sub">Files sent from your phone will appear here.</div>
       </div>
     </td>
   </tr>
@@ -132,6 +148,18 @@ function updateQrAndUrl(url) {
   el.qrImage.src = `/api/qr.svg?url=${encodeURIComponent(url)}`;
 }
 
+function getActivePin() {
+  return el.mobilePinInput.value.trim() || sessionStorage.getItem("gallery_pin") || "";
+}
+
+async function authenticatePin(pin) {
+  const res = await fetch("/api/auth", {
+    method: "POST",
+    headers: { "X-Auth-Pin": pin },
+  });
+  return res.ok;
+}
+
 function scheduleInfoRefresh() {
   if (state.activeUploads === 0) {
     if (state.infoRefreshTimer) {
@@ -146,6 +174,125 @@ function scheduleInfoRefresh() {
       state.infoRefreshTimer = null;
       fetchInfo();
     }, 1500);
+  }
+}
+
+function renderOutboxList(files) {
+  const hasFiles = files.length > 0;
+  el.clearOutboxBtn.classList.toggle("hidden", !hasFiles);
+  el.outboxList.classList.toggle("hidden", !hasFiles);
+  el.outboxEmpty.classList.toggle("hidden", hasFiles);
+
+  if (!hasFiles) {
+    el.outboxList.innerHTML = "";
+    return;
+  }
+
+  el.outboxList.innerHTML = "";
+  for (const file of files) {
+    const li = document.createElement("li");
+    li.className = "queue-item";
+
+    const chip = document.createElement("div");
+    chip.className = "kind-chip";
+    chip.textContent = file.kind || "FILE";
+    li.appendChild(chip);
+
+    const meta = document.createElement("div");
+    meta.className = "queue-meta";
+    const nameEl = document.createElement("div");
+    nameEl.className = "queue-name";
+    nameEl.textContent = file.name;
+    const subEl = document.createElement("div");
+    subEl.className = "queue-sub tabular";
+    subEl.textContent = `${formatBytes(file.size)} · Ready for phone`;
+    meta.append(nameEl, subEl);
+    li.appendChild(meta);
+
+    const removeBtn = document.createElement("button");
+    removeBtn.type = "button";
+    removeBtn.className = "btn btn-plain btn-sm";
+    removeBtn.textContent = "Remove";
+    removeBtn.addEventListener("click", async () => {
+      await fetch(`/api/outbox/${encodeURIComponent(file.id)}`, { method: "DELETE" });
+      await fetchInfo();
+    });
+    li.appendChild(removeBtn);
+
+    el.outboxList.appendChild(li);
+  }
+}
+
+function renderMobileInbox(info) {
+  const locked = Boolean(info.pin_required && !info.authenticated);
+  const files = info.outbox_files || [];
+
+  el.inboxAuthNotice.classList.toggle("hidden", !locked);
+  if (locked) {
+    el.inboxList.classList.add("hidden");
+    el.inboxEmpty.classList.add("hidden");
+    el.inboxSummary.textContent = info.outbox_count > 0
+      ? `${info.outbox_count} file(s) waiting — unlock with PIN`
+      : "Unlock with PIN to view shared files.";
+    return;
+  }
+
+  el.inboxSummary.textContent = files.length > 0
+    ? `${files.length} file(s) ready to download`
+    : "Files shared from your computer for download.";
+
+  const hasFiles = files.length > 0;
+  el.inboxList.classList.toggle("hidden", !hasFiles);
+  el.inboxEmpty.classList.toggle("hidden", hasFiles);
+  if (!hasFiles) {
+    el.inboxList.innerHTML = "";
+    return;
+  }
+
+  el.inboxList.innerHTML = "";
+  for (const file of files) {
+    const li = document.createElement("li");
+    li.className = "queue-item";
+
+    const chip = document.createElement("div");
+    chip.className = "kind-chip";
+    chip.textContent = file.kind || "FILE";
+    li.appendChild(chip);
+
+    const meta = document.createElement("div");
+    meta.className = "queue-meta";
+    const nameEl = document.createElement("div");
+    nameEl.className = "queue-name";
+    nameEl.textContent = file.name;
+    const subEl = document.createElement("div");
+    subEl.className = "queue-sub tabular";
+    subEl.textContent = `${formatBytes(file.size)} · ${new Date(file.shared_at).toLocaleTimeString()}`;
+    meta.append(nameEl, subEl);
+    li.appendChild(meta);
+
+    const dlBtn = document.createElement("button");
+    dlBtn.type = "button";
+    dlBtn.className = "btn btn-tinted btn-sm";
+    dlBtn.textContent = "Download";
+    dlBtn.addEventListener("click", async () => {
+      if (state.info && state.info.pin_required) {
+        const pin = getActivePin();
+        if (!pin || !(await authenticatePin(pin))) {
+          showNotice(el.mobileAlert, "Enter the valid Access PIN above to download files.", true);
+          el.mobilePinInput.focus();
+          return;
+        }
+      }
+      const link = document.createElement("a");
+      link.href = `/api/outbox/${encodeURIComponent(file.id)}/download`;
+      link.download = file.name;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    });
+    li.appendChild(dlBtn);
+
+    el.inboxList.appendChild(li);
   }
 }
 
@@ -239,6 +386,12 @@ async function fetchInfo() {
         })
         .join("");
     }
+
+    if (info.is_local) {
+      renderOutboxList(info.outbox_files || []);
+    } else {
+      renderMobileInbox(info);
+    }
   } catch {
     el.connStatus.classList.add("offline");
     el.connStatusText.textContent = "Offline";
@@ -258,7 +411,8 @@ function createQueueItemElement(item) {
   } else {
     const icon = document.createElement("div");
     icon.className = "thumb";
-    icon.textContent = item.file.type.startsWith("video/") ? "VID" : "FILE";
+    const ext = (item.file.name.split(".").pop() || "").toUpperCase();
+    icon.textContent = item.file.type.startsWith("video/") ? "VID" : (ext.slice(0, 4) || "FILE");
     li.appendChild(icon);
   }
 
@@ -358,7 +512,7 @@ function startUpload(item) {
   xhr.setRequestHeader("X-File-Name", encodeURIComponent(item.file.name));
   xhr.setRequestHeader("X-Last-Modified", String(item.file.lastModified || ""));
   xhr.setRequestHeader("X-File-Size", String(item.file.size));
-  const pin = el.mobilePinInput.value.trim() || sessionStorage.getItem("gallery_pin") || "";
+  const pin = getActivePin();
   if (pin) {
     sessionStorage.setItem("gallery_pin", pin);
     xhr.setRequestHeader("X-Auth-Pin", pin);
@@ -503,6 +657,82 @@ function enqueueFiles(fileList) {
   pumpQueue();
 }
 
+async function sendFilesFromLaptop(fileList) {
+  const files = Array.from(fileList || []);
+  if (files.length === 0) return;
+
+  hideNotice(el.outboxAlert);
+  const maxBatchFiles = (state.info && state.info.max_batch_files) || 500;
+  const maxFileMb = (state.info && state.info.max_file_size_mb) || 4096;
+  const maxBytes = maxFileMb * 1024 * 1024;
+  const batch = files.slice(0, maxBatchFiles);
+
+  el.laptopPickBtn.disabled = true;
+  el.outboxProgressWrap.classList.remove("hidden");
+  el.outboxProgressFill.style.width = "0%";
+
+  let staged = 0;
+  let skipped = 0;
+  let lastErr = "";
+
+  for (let i = 0; i < batch.length; i += 1) {
+    const file = batch[i];
+    if (file.size === 0 || file.size > maxBytes) {
+      skipped += 1;
+      continue;
+    }
+
+    try {
+      await new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open("POST", "/api/outbox");
+        xhr.setRequestHeader("X-File-Name", encodeURIComponent(file.name));
+        xhr.setRequestHeader("X-File-Size", String(file.size));
+        xhr.upload.onprogress = (evt) => {
+          if (evt.lengthComputable) {
+            const overall = ((i + evt.loaded / evt.total) / batch.length) * 100;
+            el.outboxProgressFill.style.width = `${Math.min(100, Math.round(overall))}%`;
+          }
+        };
+        xhr.onload = () => {
+          if (xhr.status >= 200 && xhr.status < 300) {
+            staged += 1;
+            resolve();
+          } else {
+            try {
+              const err = JSON.parse(xhr.responseText);
+              lastErr = err.detail || `HTTP ${xhr.status}`;
+            } catch {
+              lastErr = `HTTP ${xhr.status}`;
+            }
+            reject(new Error(lastErr));
+          }
+        };
+        xhr.onerror = () => reject(new Error("Network error"));
+        xhr.send(file);
+      });
+    } catch (err) {
+      skipped += 1;
+      lastErr = err.message || lastErr;
+    }
+  }
+
+  el.laptopPickBtn.disabled = false;
+  el.outboxProgressWrap.classList.add("hidden");
+  el.outboxProgressFill.style.width = "0%";
+
+  if (skipped > 0 || files.length > maxBatchFiles) {
+    showNotice(
+      el.outboxAlert,
+      `Shared ${staged} file(s). ${skipped ? `${skipped} skipped (${lastErr || "invalid/oversized"}).` : ""}`,
+      staged === 0
+    );
+  } else if (staged > 0) {
+    showNotice(el.outboxAlert, `Ready on phone: ${staged} file(s) shared.`);
+  }
+  await fetchInfo();
+}
+
 for (const [btn, input] of [
   [el.pickAllBtn, el.fileInputAll],
   [el.pickImagesBtn, el.fileInputImages],
@@ -531,6 +761,53 @@ if (el.dropZone) {
     }
   });
 }
+
+el.laptopPickBtn.addEventListener("click", () => el.laptopFileInput.click());
+el.laptopFileInput.addEventListener("change", (e) => {
+  sendFilesFromLaptop(e.target.files);
+  e.target.value = "";
+});
+
+if (el.laptopDropZone) {
+  el.laptopDropZone.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    el.laptopDropZone.classList.add("is-dragover");
+  });
+  el.laptopDropZone.addEventListener("dragleave", () => {
+    el.laptopDropZone.classList.remove("is-dragover");
+  });
+  el.laptopDropZone.addEventListener("drop", (e) => {
+    e.preventDefault();
+    el.laptopDropZone.classList.remove("is-dragover");
+    if (e.dataTransfer && e.dataTransfer.files.length > 0) {
+      sendFilesFromLaptop(e.dataTransfer.files);
+    }
+  });
+}
+
+el.clearOutboxBtn.addEventListener("click", async () => {
+  await fetch("/api/outbox", { method: "DELETE" });
+  hideNotice(el.outboxAlert);
+  await fetchInfo();
+});
+
+el.refreshInboxBtn.addEventListener("click", () => fetchInfo());
+
+el.unlockPinBtn.addEventListener("click", async () => {
+  const pin = el.mobilePinInput.value.trim();
+  if (!pin) {
+    el.mobilePinInput.focus();
+    return;
+  }
+  hideNotice(el.mobileAlert);
+  const ok = await authenticatePin(pin);
+  if (!ok) {
+    showNotice(el.mobileAlert, "Invalid PIN.", true);
+    return;
+  }
+  sessionStorage.setItem("gallery_pin", pin);
+  await fetchInfo();
+});
 
 el.retryFailedBtn.addEventListener("click", () => {
   for (const item of state.queue) {
@@ -690,9 +967,16 @@ if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("/sw.js").catch(() => {});
 }
 
-fetchInfo().then(() => consumeSharedFiles());
+(async () => {
+  if (savedPin) {
+    await authenticatePin(savedPin).catch(() => {});
+  }
+  await fetchInfo();
+  await consumeSharedFiles();
+})();
+
 state.pollTimer = setInterval(() => {
-  if (state.mode === "laptop") {
+  if (state.mode === "laptop" || state.mode === "mobile") {
     fetchInfo();
   }
-}, 2500);
+}, 3000);

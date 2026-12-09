@@ -153,3 +153,141 @@ async def stream_to_temp_file(
         )
 
     return tmp_path, hasher.hexdigest(), total_bytes
+
+
+def file_type_badge(filename: str) -> str:
+    """Return a short uppercase category label for UI display."""
+    ext = Path(filename).suffix.lower().lstrip(".")
+    if ext == "pdf":
+        return "PDF"
+    if ext in {"zip", "rar", "7z", "tar", "gz"}:
+        return "ZIP"
+    if ext in {"doc", "docx", "txt", "md", "rtf", "odt", "csv", "xls", "xlsx", "ppt", "pptx"}:
+        return "DOC"
+    if ext in {"jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "dng", "raw", "svg"}:
+        return "IMG"
+    if ext in {"mp4", "mov", "mkv", "avi", "webm", "m4v"}:
+        return "VID"
+    if ext in {"mp3", "wav", "m4a", "flac", "aac", "ogg"}:
+        return "AUD"
+    if ext == "apk":
+        return "APK"
+    return (ext[:4].upper() if ext else "FILE")
+
+
+class OutboxManager:
+    """Manages files shared from the laptop so phones can download them."""
+
+    def __init__(self, outbox_dir: Path) -> None:
+        self.outbox_dir = outbox_dir
+        self.index_path = outbox_dir / ".outbox_index.json"
+        self.outbox_dir.mkdir(parents=True, exist_ok=True)
+        self._items: dict[str, dict[str, Any]] = self._load_index()
+
+    def _load_index(self) -> dict[str, dict[str, Any]]:
+        if not self.index_path.exists():
+            return {}
+        try:
+            raw = json.loads(self.index_path.read_text(encoding="utf-8"))
+            if not isinstance(raw, dict):
+                return {}
+            valid: dict[str, dict[str, Any]] = {}
+            for file_id, entry in raw.items():
+                if not isinstance(entry, dict):
+                    continue
+                stored_name = str(entry.get("stored_name", ""))
+                if stored_name and (self.outbox_dir / stored_name).is_file():
+                    valid[str(file_id)] = entry
+            return valid
+        except (OSError, ValueError):
+            return {}
+
+    def _save_index(self) -> None:
+        self.outbox_dir.mkdir(parents=True, exist_ok=True)
+        tmp_path = self.index_path.with_suffix(".json.tmp")
+        tmp_path.write_text(json.dumps(self._items, indent=2), encoding="utf-8")
+        os.replace(tmp_path, self.index_path)
+
+    async def add_stream(
+        self,
+        raw_filename: str,
+        chunks: AsyncIterator[bytes],
+        expected_size: int | None,
+        max_bytes: int | None = None,
+    ) -> dict[str, Any]:
+        """Store an uploaded laptop file in the outbox and return its metadata."""
+        self.outbox_dir.mkdir(parents=True, exist_ok=True)
+        safe_name = sanitize_filename(raw_filename)
+        file_id = uuid.uuid4().hex[:16]
+        stored_name = f"{file_id}_{safe_name}"
+
+        tmp_path, _, total_bytes = await stream_to_temp_file(
+            chunks, self.outbox_dir, expected_size, max_bytes=max_bytes
+        )
+        dest_path = self.outbox_dir / stored_name
+        os.replace(tmp_path, dest_path)
+
+        entry = {
+            "id": file_id,
+            "name": safe_name,
+            "stored_name": stored_name,
+            "size": total_bytes,
+            "kind": file_type_badge(safe_name),
+            "shared_at": datetime.now(tz=timezone.utc).isoformat(),
+        }
+        self._items[file_id] = entry
+        self._save_index()
+        return self._public_entry(entry)
+
+    @staticmethod
+    def _public_entry(entry: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "id": entry["id"],
+            "name": entry["name"],
+            "size": entry["size"],
+            "kind": entry["kind"],
+            "shared_at": entry["shared_at"],
+        }
+
+    def list_files(self) -> list[dict[str, Any]]:
+        """Return outbox items sorted newest-first, pruning missing disk files."""
+        changed = False
+        active: list[dict[str, Any]] = []
+        for file_id in list(self._items.keys()):
+            entry = self._items[file_id]
+            path = self.outbox_dir / entry["stored_name"]
+            if not path.is_file():
+                del self._items[file_id]
+                changed = True
+                continue
+            active.append(self._public_entry(entry))
+        if changed:
+            self._save_index()
+        active.sort(key=lambda item: item["shared_at"], reverse=True)
+        return active
+
+    def get_file_path(self, file_id: str) -> tuple[Path, str] | None:
+        """Look up a safe on-disk path and display filename for a shared item."""
+        entry = self._items.get(file_id)
+        if not entry:
+            return None
+        path = (self.outbox_dir / entry["stored_name"]).resolve()
+        if not path.is_file() or path.parent != self.outbox_dir.resolve():
+            return None
+        return path, entry["name"]
+
+    def remove_file(self, file_id: str) -> bool:
+        """Delete a single file from the outbox."""
+        entry = self._items.pop(file_id, None)
+        if not entry:
+            return False
+        (self.outbox_dir / entry["stored_name"]).unlink(missing_ok=True)
+        self._save_index()
+        return True
+
+    def clear(self) -> None:
+        """Remove all shared files from the outbox."""
+        for entry in list(self._items.values()):
+            (self.outbox_dir / entry["stored_name"]).unlink(missing_ok=True)
+        self._items.clear()
+        self._save_index()

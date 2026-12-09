@@ -259,3 +259,81 @@ def test_bulk_upload_limits_config_and_enforcement(tmp_path: Path) -> None:
         assert res.status_code == 413
         assert not (save_dir / "too_big.mp4").exists()
         assert list(save_dir.glob(".upload_*.tmp")) == []
+
+
+def test_bidirectional_any_file_sharing_and_pin_auth(tmp_path: Path) -> None:
+    save_dir = tmp_path / "FixedGallery"
+    cfg_path = tmp_path / "config.json"
+    idx_path = tmp_path / ".sync_index.json"
+    server.save_config(server.AppConfig(save_dir=str(save_dir), port=8765, pin="4321"), cfg_path)
+    app = server.create_app(config_path=cfg_path, index_path=idx_path)
+
+    local_client = TestClient(app, client=("127.0.0.1", 50000))
+    remote_client = TestClient(app, client=("192.168.100.77", 50001))
+
+    pdf_bytes = b"%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF"
+
+    with local_client, remote_client:
+        # 1. Phone -> Laptop: PDF upload with PIN.
+        up_res = remote_client.post(
+            "/api/upload",
+            content=pdf_bytes,
+            headers={
+                "X-File-Name": urllib.parse.quote("notes.pdf"),
+                "X-File-Size": str(len(pdf_bytes)),
+                "X-Auth-Pin": "4321",
+            },
+        )
+        assert up_res.status_code == 200
+        assert (save_dir / "notes.pdf").read_bytes() == pdf_bytes
+
+        # 2. Remote client cannot push to or delete from laptop outbox.
+        denied_post = remote_client.post(
+            "/api/outbox",
+            content=pdf_bytes,
+            headers={"X-File-Name": "hack.pdf"},
+        )
+        assert denied_post.status_code == 403
+
+        # 3. Laptop adds a PDF to outbox for phone to download.
+        out_res = local_client.post(
+            "/api/outbox",
+            content=pdf_bytes,
+            headers={
+                "X-File-Name": urllib.parse.quote("contract.pdf"),
+                "X-File-Size": str(len(pdf_bytes)),
+            },
+        )
+        assert out_res.status_code == 200
+        file_entry = out_res.json()["file"]
+        assert file_entry["name"] == "contract.pdf"
+        assert file_entry["kind"] == "PDF"
+        file_id = file_entry["id"]
+
+        # 4. Unauthenticated remote client cannot see outbox filenames or download.
+        unauth_info = remote_client.get("/api/info").json()
+        assert unauth_info["authenticated"] is False
+        assert unauth_info["outbox_count"] == 1
+        assert unauth_info["outbox_files"] == []
+
+        unauth_dl = remote_client.get(f"/api/outbox/{file_id}/download")
+        assert unauth_dl.status_code == 401
+
+        # 5. Authenticating via /api/auth sets cookie allowing list + download.
+        auth_res = remote_client.post("/api/auth", headers={"X-Auth-Pin": "4321"})
+        assert auth_res.status_code == 200
+
+        auth_info = remote_client.get("/api/info").json()
+        assert auth_info["authenticated"] is True
+        assert len(auth_info["outbox_files"]) == 1
+        assert auth_info["outbox_files"][0]["name"] == "contract.pdf"
+
+        dl_res = remote_client.get(f"/api/outbox/{file_id}/download")
+        assert dl_res.status_code == 200
+        assert dl_res.content == pdf_bytes
+        assert "attachment" in dl_res.headers.get("content-disposition", "")
+
+        # 6. Laptop removes the file from outbox.
+        del_res = local_client.delete(f"/api/outbox/{file_id}")
+        assert del_res.status_code == 200
+        assert local_client.get("/api/outbox").json()["files"] == []

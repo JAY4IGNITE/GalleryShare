@@ -34,7 +34,7 @@
       "files": [
         {
           "name": "media",
-          "accept": ["image/*", "video/*"]
+          "accept": ["*/*"]
         }
       ]
     }

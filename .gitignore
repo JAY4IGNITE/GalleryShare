@@ -4,6 +4,7 @@ __pycache__/
 .pytest_cache/
 .sync_index.json
 SavedPhotos/
+Outbox/
 config.json
 build/
 dist/

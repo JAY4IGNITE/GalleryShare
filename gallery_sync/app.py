@@ -5,9 +5,12 @@ from __future__ import annotations
 import asyncio
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+import hashlib
+import hmac
 import io
 import os
 from pathlib import Path
+import secrets
 import subprocess
 import sys
 
@@ -27,6 +30,7 @@ from .config import (
 )
 from .network import TunnelManager, find_cloudflared, get_lan_ipv4_addresses, is_local_request
 from .storage import (
+    OutboxManager,
     load_hash_index,
     sanitize_filename,
     save_hash_index,
@@ -34,6 +38,19 @@ from .storage import (
     stream_to_temp_file,
     unique_destination_path,
 )
+
+AUTH_COOKIE_NAME = "gallery_auth"
+
+
+def _sign_pin(pin: str, secret: bytes) -> str:
+    return hmac.new(secret, pin.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def _verify_auth_cookie(cookie_val: str | None, pin: str, secret: bytes) -> bool:
+    if not cookie_val or not pin:
+        return False
+    expected = _sign_pin(pin, secret)
+    return hmac.compare_digest(cookie_val, expected)
 
 
 def _parse_positive_float(raw: str | None) -> float | None:
@@ -56,8 +73,13 @@ def _parse_positive_int(raw: str | None) -> int | None:
         return None
 
 
-def create_app(config_path: Path = CONFIG_PATH, index_path: Path = INDEX_PATH) -> FastAPI:
+def create_app(
+    config_path: Path = CONFIG_PATH,
+    index_path: Path = INDEX_PATH,
+    outbox_dir: Path | None = None,
+) -> FastAPI:
     """Create and configure the FastAPI application."""
+    resolved_outbox = outbox_dir or (config_path.parent / "Outbox")
 
     @asynccontextmanager
     async def lifespan(application: FastAPI):
@@ -69,8 +91,11 @@ def create_app(config_path: Path = CONFIG_PATH, index_path: Path = INDEX_PATH) -
         application.state.config_path = config_path
         application.state.index_path = index_path
         application.state.upload_lock = asyncio.Lock()
+        application.state.outbox_lock = asyncio.Lock()
         application.state.hash_index = load_hash_index(index_path)
+        application.state.outbox = OutboxManager(resolved_outbox)
         application.state.recent_uploads = []
+        application.state.auth_secret = secrets.token_bytes(32)
         application.state.tunnel = TunnelManager(static_live_url=static_live)
         try:
             yield
@@ -84,11 +109,19 @@ def create_app(config_path: Path = CONFIG_PATH, index_path: Path = INDEX_PATH) -
         if not is_local_request(request):
             raise HTTPException(status_code=403, detail=message)
 
-    def ensure_pin(request: Request) -> None:
+    def is_request_authenticated(request: Request) -> bool:
         cfg: AppConfig = app.state.config
         if not cfg.pin or is_local_request(request):
-            return
-        if request.headers.get("X-Auth-Pin", "") != cfg.pin:
+            return True
+        provided = request.headers.get("X-Auth-Pin", "")
+        if provided and hmac.compare_digest(provided, cfg.pin):
+            return True
+        return _verify_auth_cookie(
+            request.cookies.get(AUTH_COOKIE_NAME), cfg.pin, app.state.auth_secret
+        )
+
+    def ensure_pin(request: Request) -> None:
+        if not is_request_authenticated(request):
             raise HTTPException(status_code=401, detail="Invalid or missing PIN")
 
     @app.get("/", response_class=HTMLResponse)
@@ -136,11 +169,14 @@ def create_app(config_path: Path = CONFIG_PATH, index_path: Path = INDEX_PATH) -
             urls.insert(0, {"url": live_url, "interface": "Live Internet Tunnel (HTTPS)", "ip": "HTTPS"})
         primary_url = urls[0]["url"] if urls else f"http://127.0.0.1:{cfg.port}"
         stats = scan_folder_stats(save_dir)
+        authenticated = is_request_authenticated(request)
+        all_outbox = app.state.outbox.list_files()
 
         return JSONResponse(
             {
                 "is_local": is_local_request(request),
                 "pin_required": bool(cfg.pin),
+                "authenticated": authenticated,
                 "save_dir": str(save_dir),
                 "organize_by_date": cfg.organize_by_date,
                 "port": cfg.port,
@@ -156,8 +192,86 @@ def create_app(config_path: Path = CONFIG_PATH, index_path: Path = INDEX_PATH) -
                 "total_bytes": stats["total_bytes"],
                 "recent_files": stats["recent_files"],
                 "recent_uploads": app.state.recent_uploads[:20],
+                "outbox_count": len(all_outbox),
+                "outbox_files": all_outbox if authenticated else [],
             }
         )
+
+    @app.post("/api/auth")
+    async def authenticate_pin(request: Request) -> JSONResponse:
+        cfg: AppConfig = app.state.config
+        if not cfg.pin or is_local_request(request):
+            return JSONResponse({"authenticated": True})
+
+        provided = request.headers.get("X-Auth-Pin", "")
+        if not provided or not hmac.compare_digest(provided, cfg.pin):
+            raise HTTPException(status_code=401, detail="Invalid or missing PIN")
+
+        response = JSONResponse({"authenticated": True})
+        response.set_cookie(
+            key=AUTH_COOKIE_NAME,
+            value=_sign_pin(cfg.pin, app.state.auth_secret),
+            httponly=True,
+            samesite="lax",
+            path="/",
+        )
+        return response
+
+    @app.get("/api/outbox")
+    async def list_outbox(request: Request) -> JSONResponse:
+        ensure_pin(request)
+        return JSONResponse({"files": app.state.outbox.list_files()})
+
+    @app.post("/api/outbox")
+    async def add_to_outbox(request: Request) -> JSONResponse:
+        require_local(request, "Only the laptop can add files to send to phones.")
+        raw_name = request.headers.get("X-File-Name", "")
+        if not raw_name:
+            raise HTTPException(status_code=400, detail="Missing X-File-Name header")
+
+        cfg: AppConfig = app.state.config
+        expected_size = _parse_positive_int(request.headers.get("X-File-Size"))
+        max_bytes = cfg.max_file_size_mb * 1024 * 1024
+        declared_size = expected_size or _parse_positive_int(request.headers.get("Content-Length"))
+        if declared_size is not None and declared_size > max_bytes:
+            raise HTTPException(
+                status_code=413,
+                detail=f"File exceeds max upload limit ({cfg.max_file_size_mb} MB)",
+            )
+
+        async with app.state.outbox_lock:
+            entry = await app.state.outbox.add_stream(
+                raw_name, request.stream(), expected_size, max_bytes=max_bytes
+            )
+        return JSONResponse({"status": "ready", "file": entry})
+
+    @app.get("/api/outbox/{file_id}/download")
+    async def download_from_outbox(file_id: str, request: Request) -> FileResponse:
+        ensure_pin(request)
+        found = app.state.outbox.get_file_path(file_id)
+        if not found:
+            raise HTTPException(status_code=404, detail="Shared file not found")
+        path, filename = found
+        return FileResponse(
+            path,
+            filename=filename,
+            media_type="application/octet-stream",
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @app.delete("/api/outbox/{file_id}")
+    async def delete_from_outbox(file_id: str, request: Request) -> JSONResponse:
+        require_local(request, "Only the laptop can remove shared files.")
+        removed = app.state.outbox.remove_file(file_id)
+        if not removed:
+            raise HTTPException(status_code=404, detail="Shared file not found")
+        return JSONResponse({"status": "removed"})
+
+    @app.delete("/api/outbox")
+    async def clear_outbox(request: Request) -> JSONResponse:
+        require_local(request, "Only the laptop can clear shared files.")
+        app.state.outbox.clear()
+        return JSONResponse({"status": "cleared"})
 
     @app.get("/api/qr.svg")
     async def get_qr_svg(url: str | None = None) -> Response:

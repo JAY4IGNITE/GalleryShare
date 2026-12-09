@@ -10,7 +10,7 @@
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/icon-192.png" />
-  <link rel="stylesheet" href="/static/styles.css?v=6" />
+  <link rel="stylesheet" href="/static/styles.css?v=7" />
   <title>GallerySync</title>
 </head>
 <body>
@@ -37,8 +37,8 @@
     <main id="mobileView" class="view-stack mobile-shell hidden">
       <section class="surface-card upload-card" id="dropZone">
         <div class="card-head">
-          <h2>Send media</h2>
-          <p class="card-desc">Transfer original photos and videos directly to your computer.</p>
+          <h2>Send to laptop</h2>
+          <p class="card-desc">Transfer photos, videos, PDFs, documents, or any file directly to your computer.</p>
         </div>
 
         <div class="inset-group">
@@ -53,9 +53,12 @@
 
         <div id="pinCard" class="field-block pin-block hidden">
           <label class="field-label" for="mobilePinInput">Access PIN</label>
-          <div class="input-with-icon">
-            <svg class="icon input-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
-            <input id="mobilePinInput" type="password" inputmode="numeric" placeholder="Enter PIN" autocomplete="current-password" />
+          <div class="pin-entry-row">
+            <div class="input-with-icon" style="flex:1;">
+              <svg class="icon input-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+              <input id="mobilePinInput" type="password" inputmode="numeric" placeholder="Enter PIN" autocomplete="current-password" />
+            </div>
+            <button id="unlockPinBtn" class="btn btn-secondary" type="button">Unlock</button>
           </div>
         </div>
 
@@ -72,11 +75,11 @@
             </button>
             <button id="pickRawBtn" class="btn btn-secondary" type="button">
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>
-              <span>Original Files</span>
+              <span>Any File (PDF, ZIP)</span>
             </button>
           </div>
 
-          <p class="picker-hint">Original resolution, EXIF data, and capture dates are preserved. Use Original Files to bypass OS conversion for RAW or HDR video.</p>
+          <p class="picker-hint">Every file transfers unmodified at original quality. Use Any File for PDFs, documents, archives, or RAW media.</p>
           <p id="batchLimitsText" class="picker-limits tabular">Up to 500 files per batch · Max 4096 MB per file</p>
           <div id="mobileAlert" class="inline-notice hidden" role="status"></div>
 
@@ -103,6 +106,28 @@
         </div>
 
         <ul id="queueList" class="queue-list"></ul>
+      </section>
+
+      <section id="inboxCard" class="surface-card">
+        <div class="queue-header">
+          <div>
+            <h2>From laptop</h2>
+            <p id="inboxSummary" class="card-desc">Files shared from your computer for download.</p>
+          </div>
+          <button id="refreshInboxBtn" class="btn btn-plain btn-sm" type="button">Refresh</button>
+        </div>
+
+        <div id="inboxAuthNotice" class="inline-notice hidden" role="status">
+          Enter your Access PIN above and tap Unlock to view files shared from the laptop.
+        </div>
+
+        <ul id="inboxList" class="queue-list hidden"></ul>
+
+        <div id="inboxEmpty" class="empty-state compact-empty">
+          <svg class="icon empty-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M12 11v6m0 0-2.5-2.5M12 17l2.5-2.5"/></svg>
+          <div class="empty-title">No files from laptop yet</div>
+          <div class="empty-sub">PDFs and other files shared on your laptop will appear here.</div>
+        </div>
       </section>
     </main>
 
@@ -224,6 +249,36 @@
         </div>
       </div>
 
+      <article id="laptopDropZone" class="surface-card upload-card">
+        <div class="queue-header">
+          <div>
+            <h2>Send to phone</h2>
+            <p class="card-desc">Share PDFs, documents, archives, or any file for your phone to download.</p>
+          </div>
+          <div class="btn-row">
+            <button id="laptopPickBtn" class="btn btn-primary" type="button">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0-4 4m4-4 4 4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+              <span>Select Files to Send</span>
+            </button>
+            <button id="clearOutboxBtn" class="btn btn-plain btn-sm hidden" type="button">Clear All</button>
+          </div>
+        </div>
+        <input id="laptopFileInput" class="hidden" type="file" multiple />
+
+        <div id="outboxProgressWrap" class="progress-track hidden" aria-label="Staging file progress">
+          <div id="outboxProgressFill" class="progress-fill"></div>
+        </div>
+        <div id="outboxAlert" class="inline-notice hidden" role="status"></div>
+
+        <ul id="outboxList" class="queue-list hidden"></ul>
+
+        <div id="outboxEmpty" class="empty-state compact-empty">
+          <svg class="icon empty-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>
+          <div class="empty-title">No files shared to phone</div>
+          <div class="empty-sub">Select or drop any file here (PDFs, docs, ZIPs, photos) to send it to your phone.</div>
+        </div>
+      </article>
+
       <article class="surface-card">
         <div class="card-head">
           <h2>Recent transfers</h2>
@@ -255,6 +310,6 @@
     </section>
   </div>
 
-  <script src="/static/app.js?v=6" defer></script>
+  <script src="/static/app.js?v=7" defer></script>
 </body>
 </html>
