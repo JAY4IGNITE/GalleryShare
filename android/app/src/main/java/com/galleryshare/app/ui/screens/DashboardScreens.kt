@@ -63,6 +63,7 @@ import com.galleryshare.app.model.PendingUriItem
 import com.galleryshare.app.model.TransferRecord
 import com.galleryshare.app.model.TransferState
 import com.galleryshare.app.ui.components.ActionPillButton
+import com.galleryshare.app.ui.components.FileTypeChip
 import com.galleryshare.app.ui.components.HeroBezelCard
 import com.galleryshare.app.ui.components.MetricTile
 import com.galleryshare.app.ui.components.RecessedField
@@ -432,6 +433,8 @@ fun SendScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    FileTypeChip(extOrCategory = item.filename)
+                    Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(item.filename, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
@@ -519,6 +522,8 @@ fun ReceiveScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        FileTypeChip(extOrCategory = file.name)
+                        Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(file.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
@@ -681,6 +686,8 @@ fun TransferRowCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            FileTypeChip(extOrCategory = tr.filename)
+            Spacer(Modifier.width(10.dp))
             Text(
                 tr.filename,
                 fontWeight = FontWeight.SemiBold,

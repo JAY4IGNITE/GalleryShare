@@ -41,6 +41,7 @@ import com.galleryshare.app.model.PairedDevice
 import com.galleryshare.app.model.ThemePreference
 import com.galleryshare.app.model.TransferRecord
 import com.galleryshare.app.ui.components.ActionPillButton
+import com.galleryshare.app.ui.components.FileTypeChip
 import com.galleryshare.app.ui.components.RecessedField
 import com.galleryshare.app.ui.components.SectionOverline
 import com.galleryshare.app.ui.components.SlidingSegmentedControl
@@ -167,6 +168,8 @@ fun FilesScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        FileTypeChip(extOrCategory = file.name)
+                        Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(file.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(

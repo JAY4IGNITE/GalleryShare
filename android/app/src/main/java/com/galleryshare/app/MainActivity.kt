@@ -49,6 +49,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Home
@@ -61,6 +62,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -460,6 +462,21 @@ private fun AppTopHeader(
                         modifier = Modifier.size(18.dp),
                     )
                 }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(Brush.linearGradient(listOf(palette.ctaStart, palette.ctaEnd))),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Bolt,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(21.dp),
+                    )
+                }
             }
             Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text(
@@ -524,21 +541,17 @@ private fun FloatingDock(
     val palette = LocalAppPalette.current
     val activeIdx = dockIndex(currentRoute)
 
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(28.dp))
-            .background(palette.surfaceRecessed)
-            .border(1.dp, palette.hairline, RoundedCornerShape(28.dp))
-            .padding(4.dp),
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(26.dp),
+        color = palette.surfaceElevated.copy(alpha = 0.98f),
+        shadowElevation = if (palette.isDark) 12.dp else 8.dp,
     ) {
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(54.dp)
-                .clip(RoundedCornerShape(24.dp))
-                .background(palette.surfaceElevated.copy(alpha = 0.96f))
-                .border(0.5.dp, palette.hairline, RoundedCornerShape(24.dp))
+                .height(58.dp)
+                .border(0.75.dp, palette.hairlineStrong, RoundedCornerShape(26.dp))
                 .padding(4.dp),
         ) {
             val tabWidth = maxWidth / DockTabs.size
@@ -553,7 +566,7 @@ private fun FloatingDock(
                         .offset(x = pillOffset)
                         .width(tabWidth)
                         .fillMaxHeight()
-                        .clip(RoundedCornerShape(20.dp))
+                        .clip(RoundedCornerShape(22.dp))
                         .background(palette.accentSoft),
                 )
             }
@@ -562,7 +575,7 @@ private fun FloatingDock(
                 DockTabs.forEach { tab ->
                     val selected = currentRoute == tab.route
                     val contentColor by animateColorAsState(
-                        targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        targetValue = if (selected) palette.accentText else MaterialTheme.colorScheme.onSurfaceVariant,
                         animationSpec = tween(200, easing = StudioEase),
                         label = "tabColor",
                     )

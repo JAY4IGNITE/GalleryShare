@@ -1,35 +1,37 @@
 :root {
   color-scheme: light dark;
-  --bg-canvas: #f3f5f4;
+  --bg-canvas: #f5f7fb;
   --bg-surface: #ffffff;
   --bg-elevated: #ffffff;
-  --bg-shell: #eaeeed;
-  --bg-grouped: #f4f7f6;
-  --bg-topbar: rgba(255, 255, 255, 0.76);
-  --bg-control: rgba(17, 24, 28, 0.065);
+  --bg-shell: #eceff6;
+  --bg-grouped: #f1f4f9;
+  --bg-topbar: rgba(255, 255, 255, 0.8);
+  --bg-control: rgba(15, 23, 42, 0.06);
   --bg-input: #ffffff;
 
-  --label-primary: #11181c;
-  --label-secondary: #5a6872;
-  --label-tertiary: #7c8a94;
+  --label-primary: #0f172a;
+  --label-secondary: #475569;
+  --label-tertiary: #64748b;
 
-  --separator: rgba(17, 24, 28, 0.085);
-  --separator-strong: rgba(17, 24, 28, 0.16);
+  --separator: rgba(15, 23, 42, 0.085);
+  --separator-strong: rgba(15, 23, 42, 0.16);
 
-  --tint: #0f766e;
-  --tint-hover: #0d625c;
+  --tint: #2563eb;
+  --tint-hover: #1d4ed8;
+  --tint-indigo: #4338ca;
   --tint-on: #ffffff;
-  --tint-soft: rgba(15, 118, 110, 0.11);
+  --tint-soft: rgba(37, 99, 235, 0.11);
 
-  --green: #0e7c5d;
-  --green-soft: rgba(14, 124, 93, 0.12);
-  --amber: #9a5400;
-  --amber-soft: rgba(245, 158, 11, 0.14);
-  --red: #c62828;
-  --red-soft: rgba(198, 40, 40, 0.11);
+  --green: #059669;
+  --green-soft: rgba(5, 150, 105, 0.12);
+  --amber: #d97706;
+  --amber-soft: rgba(217, 119, 6, 0.14);
+  --red: #dc2626;
+  --red-soft: rgba(220, 38, 38, 0.11);
 
-  --shadow-card: 0 1px 2px rgba(15, 28, 32, 0.04), 0 10px 28px rgba(15, 28, 32, 0.04);
-  --shadow-hero: 0 0 0 4px var(--bg-shell), 0 0 0 5px var(--separator), 0 14px 36px rgba(15, 28, 32, 0.06);
+  --hero-gradient: linear-gradient(145deg, #ffffff 0%, #edf2ff 100%);
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 10px 28px rgba(15, 23, 42, 0.045);
+  --shadow-hero: 0 2px 6px rgba(15, 23, 42, 0.05), 0 16px 40px rgba(37, 99, 235, 0.08);
 
   --radius-card: 20px;
   --radius-group: 14px;
@@ -42,36 +44,38 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg-canvas: #0a0d10;
-    --bg-surface: #12171d;
-    --bg-elevated: #181f27;
-    --bg-shell: #161d24;
-    --bg-grouped: #181f27;
-    --bg-topbar: rgba(16, 21, 26, 0.78);
-    --bg-control: rgba(232, 241, 245, 0.085);
-    --bg-input: #141b21;
+    --bg-canvas: #080a0f;
+    --bg-surface: #111520;
+    --bg-elevated: #181e2d;
+    --bg-shell: #151b29;
+    --bg-grouped: #181e2d;
+    --bg-topbar: rgba(17, 21, 32, 0.82);
+    --bg-control: rgba(226, 232, 240, 0.09);
+    --bg-input: #141926;
 
-    --label-primary: #edf2f4;
-    --label-secondary: #8c9aa6;
-    --label-tertiary: #677582;
+    --label-primary: #f8fafc;
+    --label-secondary: #94a3b8;
+    --label-tertiary: #64748b;
 
-    --separator: rgba(232, 241, 245, 0.1);
-    --separator-strong: rgba(232, 241, 245, 0.2);
+    --separator: rgba(226, 232, 240, 0.1);
+    --separator-strong: rgba(226, 232, 240, 0.2);
 
-    --tint: #56d4c8;
-    --tint-hover: #70dfd4;
-    --tint-on: #052422;
-    --tint-soft: rgba(86, 212, 200, 0.14);
+    --tint: #3b82f6;
+    --tint-hover: #60a5fa;
+    --tint-indigo: #4f46e5;
+    --tint-on: #ffffff;
+    --tint-soft: rgba(59, 130, 246, 0.18);
 
-    --green: #4cd995;
-    --green-soft: rgba(76, 217, 149, 0.15);
-    --amber: #ffb547;
-    --amber-soft: rgba(255, 181, 71, 0.16);
-    --red: #ff6b6b;
-    --red-soft: rgba(255, 107, 107, 0.15);
+    --green: #10b981;
+    --green-soft: rgba(16, 185, 129, 0.16);
+    --amber: #f59e0b;
+    --amber-soft: rgba(245, 158, 11, 0.16);
+    --red: #f87171;
+    --red-soft: rgba(248, 113, 113, 0.16);
 
-    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.25), 0 14px 34px rgba(0, 0, 0, 0.34);
-    --shadow-hero: 0 0 0 4px var(--bg-shell), 0 0 0 5px var(--separator), 0 20px 44px rgba(0, 0, 0, 0.42);
+    --hero-gradient: linear-gradient(145deg, #17223b 0%, #111520 100%);
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.3), 0 14px 36px rgba(0, 0, 0, 0.38);
+    --shadow-hero: 0 2px 8px rgba(0, 0, 0, 0.35), 0 20px 48px rgba(37, 99, 235, 0.14);
   }
 }
 
@@ -312,6 +316,8 @@ input.mono-input {
 
 .connect-card,
 .upload-card {
+  background: var(--hero-gradient);
+  border-color: var(--separator-strong);
   box-shadow: var(--shadow-hero);
 }
 
@@ -481,12 +487,13 @@ select:focus-visible {
 }
 
 .btn-primary {
-  background: var(--tint);
+  background: linear-gradient(135deg, var(--tint) 0%, var(--tint-indigo) 100%);
   color: var(--tint-on);
+  box-shadow: 0 2px 10px rgba(37, 99, 235, 0.24);
 }
 
 .btn-primary:hover:not(:disabled) {
-  background: var(--tint-hover);
+  filter: brightness(1.07);
 }
 
 .btn-secondary {
