@@ -29,6 +29,8 @@ VALID_CHUNK_SIZES_MB = (1, 2, 4)
 VALID_CONNECTION_MODES = ("offline_direct", "local_network", "remote_tunnel")
 DEFAULT_MAX_BATCH_FILES = 500
 DEFAULT_MAX_FILE_SIZE_MB = 4096
+from .storage import atomic_write_text
+
 APP_VERSION = "2.0.0"
 PROTOCOL_VERSION = 1
 
@@ -117,6 +119,4 @@ def load_config(config_path: Path = CONFIG_PATH) -> AppConfig:
 
 def save_config(cfg: AppConfig, config_path: Path = CONFIG_PATH) -> None:
     """Persist config atomically to disk."""
-    tmp_path = config_path.with_suffix(".json.tmp")
-    tmp_path.write_text(json.dumps(asdict(cfg), indent=2), encoding="utf-8")
-    os.replace(tmp_path, config_path)
+    atomic_write_text(config_path, json.dumps(asdict(cfg), indent=2), encoding="utf-8")

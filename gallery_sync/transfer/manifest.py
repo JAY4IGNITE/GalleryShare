@@ -10,6 +10,8 @@ from pathlib import Path
 import time
 from typing import Any
 
+from ..storage import atomic_write_text
+
 
 class TransferStatus:
     PENDING_APPROVAL = "pending_approval"
@@ -122,10 +124,7 @@ class TransferManifest:
         }
 
     def save(self, manifest_path: Path) -> None:
-        manifest_path.parent.mkdir(parents=True, exist_ok=True)
-        tmp_path = manifest_path.with_suffix(".json.tmp")
-        tmp_path.write_text(json.dumps(asdict(self), indent=2), encoding="utf-8")
-        os.replace(tmp_path, manifest_path)
+        atomic_write_text(manifest_path, json.dumps(asdict(self), indent=2), encoding="utf-8")
 
     @classmethod
     def load(cls, manifest_path: Path) -> TransferManifest | None:

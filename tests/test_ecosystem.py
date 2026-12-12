@@ -386,3 +386,42 @@ def test_mdns_lifecycle_and_desktop_helpers(tmp_path: Path, monkeypatch) -> None
     assert img.size[0] > 0
     assert desktop_app.switch_local_connection_mode(59999, "offline_direct") is False
 
+
+def test_onedrive_transient_permission_error_resilience(tmp_path: Path, monkeypatch) -> None:
+    import os
+    from gallery_sync import storage as storage_mod
+
+    app, save_dir, _, _ = _make_clients(tmp_path)
+    payload = b"winerror5-retry-payload" * 30000
+    sha = compute_bytes_sha256(payload)
+
+    real_replace = os.replace
+    calls = {"count": 0}
+
+    def flaky_replace(src, dst):
+        calls["count"] += 1
+        # Simulate OneDrive/antivirus holding a brief WinError 5 lock on overwrite.
+        if str(dst).endswith(".json") and calls["count"] % 2 == 1:
+            raise PermissionError(13, "Access is denied")
+        return real_replace(src, dst)
+
+    monkeypatch.setattr(storage_mod.os, "replace", flaky_replace)
+
+    with TestClient(app, client=("127.0.0.1", 50000)) as local:
+        init_res = local.post(
+            "/api/transfers",
+            json={
+                "filename": "locked.pdf",
+                "original_size": len(payload),
+                "expected_sha256": sha,
+                "chunk_size": 1024 * 1024,
+            },
+        )
+        assert init_res.status_code == 200
+        tid = init_res.json()["transfer_id"]
+        assert local.put(f"/api/transfers/{tid}/chunks/0", content=payload).status_code == 200
+        fin = local.post(f"/api/transfers/{tid}/finalize")
+        assert fin.status_code == 200
+        assert (save_dir / "PDFs" / "locked.pdf").read_bytes() == payload
+
+

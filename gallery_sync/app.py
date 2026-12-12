@@ -40,6 +40,7 @@ from .security.authentication import extract_bearer_token
 from .services import ClipboardService
 from .storage import (
     OutboxManager,
+    atomic_replace,
     category_folder_name,
     cleanup_orphaned_temp_files,
     get_disk_space_info,
@@ -610,7 +611,7 @@ def create_app(
                 )
 
             dest_path = unique_destination_path(target_dir, safe_name)
-            os.replace(tmp_path, dest_path)
+            atomic_replace(tmp_path, dest_path)
 
             if mtime_sec is not None:
                 try:

@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+import time
 
+from ..storage import atomic_replace
 from .integrity import compute_bytes_sha256, compute_file_sha256, verify_sha256
 from .manifest import TransferManifest
 
@@ -50,12 +52,19 @@ def write_verified_chunk(
         )
 
     part_path.parent.mkdir(parents=True, exist_ok=True)
-    mode = "r+b" if part_path.exists() else "w+b"
     offset = chunk_index * manifest.chunk_size
-    with part_path.open(mode) as handle:
-        handle.seek(offset)
-        handle.write(data)
-        handle.flush()
+    for attempt in range(8):
+        mode = "r+b" if part_path.exists() else "w+b"
+        try:
+            with part_path.open(mode) as handle:
+                handle.seek(offset)
+                handle.write(data)
+                handle.flush()
+            break
+        except PermissionError:
+            if attempt == 7:
+                raise
+            time.sleep(0.05 * (attempt + 1))
 
     done_set = set(manifest.completed_chunks)
     newly_added = chunk_index not in done_set
@@ -105,7 +114,7 @@ def verify_and_finalize_part_file(
         )
 
     dest_path.parent.mkdir(parents=True, exist_ok=True)
-    os.replace(part_path, dest_path)
+    atomic_replace(part_path, dest_path)
 
     if manifest.mtime_ms is not None and manifest.mtime_ms > 0:
         mtime_sec = manifest.mtime_ms / 1000.0

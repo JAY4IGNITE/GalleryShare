@@ -6,6 +6,8 @@ __pycache__/
 .transfers/
 .devices.json
 .clipboard.json
+.auth_secret
+*.tmp
 SavedPhotos/
 Outbox/
 config.json
