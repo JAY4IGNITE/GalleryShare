@@ -1,9 +1,10 @@
 :root {
   color-scheme: light dark;
-  --bg-canvas: #f2f5f4;
+  --bg-canvas: #f3f5f4;
   --bg-surface: #ffffff;
-  --bg-shell: #e7eceb;
-  --bg-grouped: #f3f6f5;
+  --bg-elevated: #ffffff;
+  --bg-shell: #eaeeed;
+  --bg-grouped: #f4f7f6;
   --bg-topbar: rgba(255, 255, 255, 0.76);
   --bg-control: rgba(17, 24, 28, 0.065);
   --bg-input: #ffffff;
@@ -27,7 +28,8 @@
   --red: #c62828;
   --red-soft: rgba(198, 40, 40, 0.11);
 
-  --shadow-card: 0 0 0 4px var(--bg-shell), 0 0 0 5px var(--separator), 0 12px 32px rgba(15, 28, 32, 0.045);
+  --shadow-card: 0 1px 2px rgba(15, 28, 32, 0.04), 0 10px 28px rgba(15, 28, 32, 0.04);
+  --shadow-hero: 0 0 0 4px var(--bg-shell), 0 0 0 5px var(--separator), 0 14px 36px rgba(15, 28, 32, 0.06);
 
   --radius-card: 20px;
   --radius-group: 14px;
@@ -35,15 +37,16 @@
 
   --font-sans: "Plus Jakarta Sans", "Outfit", "Satoshi", "SF Pro Display", "Segoe UI", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace;
-  --ease-apple: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-apple: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg-canvas: #090c0f;
-    --bg-surface: #10151a;
-    --bg-shell: #151c22;
-    --bg-grouped: #182027;
+    --bg-canvas: #0a0d10;
+    --bg-surface: #12171d;
+    --bg-elevated: #181f27;
+    --bg-shell: #161d24;
+    --bg-grouped: #181f27;
     --bg-topbar: rgba(16, 21, 26, 0.78);
     --bg-control: rgba(232, 241, 245, 0.085);
     --bg-input: #141b21;
@@ -67,7 +70,25 @@
     --red: #ff6b6b;
     --red-soft: rgba(255, 107, 107, 0.15);
 
-    --shadow-card: 0 0 0 4px var(--bg-shell), 0 0 0 5px var(--separator), 0 18px 40px rgba(0, 0, 0, 0.36);
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.25), 0 14px 34px rgba(0, 0, 0, 0.34);
+    --shadow-hero: 0 0 0 4px var(--bg-shell), 0 0 0 5px var(--separator), 0 20px 44px rgba(0, 0, 0, 0.42);
+  }
+}
+
+@keyframes statusPulse {
+  0% { transform: scale(1); opacity: 0.55; }
+  70% { transform: scale(2.2); opacity: 0; }
+  100% { transform: scale(2.2); opacity: 0; }
+}
+
+@keyframes cardReveal {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
 }
 
@@ -136,7 +157,7 @@ input.mono-input {
   flex-shrink: 0;
 }
 
-/* Detached floating Tokito mist pill navigation bar */
+/* Detached floating mist-glass pill navigation bar */
 .topbar {
   position: sticky;
   top: 12px;
@@ -193,10 +214,20 @@ input.mono-input {
 }
 
 .status-dot {
-  width: 6px;
-  height: 6px;
+  position: relative;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: var(--green);
+}
+
+.conn-meta:not(.offline) .status-dot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--green);
+  animation: statusPulse 1.8s var(--ease-apple) infinite;
 }
 
 .conn-meta.offline .status-dot {
@@ -275,7 +306,13 @@ input.mono-input {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  transition: border-color 0.28s var(--ease-apple), box-shadow 0.28s var(--ease-apple), transform 0.28s var(--ease-apple);
+  animation: cardReveal 0.38s var(--ease-apple) both;
+  transition: border-color 0.24s var(--ease-apple), box-shadow 0.24s var(--ease-apple), transform 0.24s var(--ease-apple);
+}
+
+.connect-card,
+.upload-card {
+  box-shadow: var(--shadow-hero);
 }
 
 .upload-card.is-dragover {
@@ -1004,7 +1041,7 @@ select:focus {
 
 .segment-btn {
   appearance: none;
-  border: 0;
+  border: 1px solid transparent;
   border-radius: 9px;
   padding: 8px 10px;
   background: transparent;
@@ -1013,14 +1050,27 @@ select:focus {
   font-size: 12.5px;
   font-weight: 500;
   cursor: pointer;
-  transition: background-color 0.16s var(--ease-apple), color 0.16s var(--ease-apple), box-shadow 0.16s var(--ease-apple);
+  transition: background-color 0.2s var(--ease-apple), color 0.2s var(--ease-apple), border-color 0.2s var(--ease-apple), box-shadow 0.2s var(--ease-apple), transform 0.14s var(--ease-apple);
 }
 
 .segment-btn.is-active {
   background: var(--bg-elevated);
+  border-color: var(--separator);
   color: var(--label-primary);
   font-weight: 600;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+}
+
+.segment-btn:active {
+  transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 .segment-btn:hover:not(.is-active) {

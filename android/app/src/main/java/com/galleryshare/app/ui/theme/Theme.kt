@@ -15,87 +15,85 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.galleryshare.app.model.ThemePreference
 
-/**
- * Tokito Studio Design Tokens: Mist-Jade & Sumi-Obsidian aesthetic.
- * Uses restrained atmospheric neutrals, a single desaturated teal/jade accent,
- * and hairline bezel contours for hardware-like depth.
- */
-data class TokitoExtendedColors(
+data class AppPalette(
     val isDark: Boolean,
-    val shell: Color,
-    val shellBorder: Color,
-    val coreSurface: Color,
-    val insetWell: Color,
+    val canvas: Color,
+    val surfaceElevated: Color,
+    val surfaceRecessed: Color,
+    val hairline: Color,
+    val hairlineStrong: Color,
     val accentSoft: Color,
-    val verifiedGreen: Color,
-    val verifiedBg: Color,
-    val amberText: Color,
-    val amberBg: Color,
+    val positive: Color,
+    val positiveBg: Color,
+    val warning: Color,
+    val warningBg: Color,
 )
 
-private val LightExtended = TokitoExtendedColors(
+private val LightPalette = AppPalette(
     isDark = false,
-    shell = Color(0xFFE7ECEB),
-    shellBorder = Color(0x14111C24),
-    coreSurface = Color(0xFFFFFFFF),
-    insetWell = Color(0xFFF3F6F5),
-    accentSoft = Color(0xFFDCF0ED),
-    verifiedGreen = Color(0xFF0E7C5D),
-    verifiedBg = Color(0x1F0E7C5D),
-    amberText = Color(0xFF9A5400),
-    amberBg = Color(0x1FF59E0B),
+    canvas = Color(0xFFF3F5F4),
+    surfaceElevated = Color(0xFFFFFFFF),
+    surfaceRecessed = Color(0xFFEAEEED),
+    hairline = Color(0x1411181C),
+    hairlineStrong = Color(0x2611181C),
+    accentSoft = Color(0xFFDDF0ED),
+    positive = Color(0xFF0E7C5D),
+    positiveBg = Color(0x1A0E7C5D),
+    warning = Color(0xFF9A5400),
+    warningBg = Color(0x1CF59E0B),
 )
 
-private val DarkExtended = TokitoExtendedColors(
+private val DarkPalette = AppPalette(
     isDark = true,
-    shell = Color(0xFF151C22),
-    shellBorder = Color(0x1CE8F1F5),
-    coreSurface = Color(0xFF10151A),
-    insetWell = Color(0xFF1A2229),
-    accentSoft = Color(0xFF123033),
-    verifiedGreen = Color(0xFF4CD995),
-    verifiedBg = Color(0x224CD995),
-    amberText = Color(0xFFFFB547),
-    amberBg = Color(0x22FFB547),
+    canvas = Color(0xFF0A0D10),
+    surfaceElevated = Color(0xFF12171D),
+    surfaceRecessed = Color(0xFF181F27),
+    hairline = Color(0x1AE8F0F4),
+    hairlineStrong = Color(0x2CE8F0F4),
+    accentSoft = Color(0xFF132D30),
+    positive = Color(0xFF4CD995),
+    positiveBg = Color(0x1F4CD995),
+    warning = Color(0xFFFFB547),
+    warningBg = Color(0x1FFFB547),
 )
 
-val LocalTokitoColors = staticCompositionLocalOf { DarkExtended }
+val LocalAppPalette = staticCompositionLocalOf { DarkPalette }
 
 private val LightColors = lightColorScheme(
     primary = Color(0xFF0F766E),
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFDCF0ED),
+    primaryContainer = Color(0xFFDDF0ED),
     onPrimaryContainer = Color(0xFF063B36),
     secondary = Color(0xFF3E6373),
     onSecondary = Color(0xFFFFFFFF),
-    background = Color(0xFFF2F5F4),
+    background = Color(0xFFF3F5F4),
     onBackground = Color(0xFF11181C),
     surface = Color(0xFFFFFFFF),
     onSurface = Color(0xFF11181C),
-    surfaceVariant = Color(0xFFE5EAE9),
+    surfaceVariant = Color(0xFFEAEEED),
     onSurfaceVariant = Color(0xFF5A6872),
-    outline = Color(0xFFCFD8D7),
+    outline = Color(0xFFD0D8D6),
     error = Color(0xFFC62828),
 )
 
 private val DarkColors = darkColorScheme(
     primary = Color(0xFF56D4C8),
     onPrimary = Color(0xFF052422),
-    primaryContainer = Color(0xFF123033),
+    primaryContainer = Color(0xFF132D30),
     onPrimaryContainer = Color(0xFFBDF5EE),
     secondary = Color(0xFF8FB8C9),
     onSecondary = Color(0xFF0B1C24),
-    background = Color(0xFF090C0F),
+    background = Color(0xFF0A0D10),
     onBackground = Color(0xFFEDF2F4),
-    surface = Color(0xFF10151A),
+    surface = Color(0xFF12171D),
     onSurface = Color(0xFFEDF2F4),
-    surfaceVariant = Color(0xFF1A2229),
-    onSurfaceVariant = Color(0xFF8C9AA6),
-    outline = Color(0xFF28343F),
+    surfaceVariant = Color(0xFF181F27),
+    onSurfaceVariant = Color(0xFF8B99A6),
+    outline = Color(0xFF27323D),
     error = Color(0xFFFF6B6B),
 )
 
-private val TokitoTypography = Typography(
+private val AppTypography = Typography(
     headlineSmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
@@ -106,15 +104,15 @@ private val TokitoTypography = Typography(
     titleLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 20.sp,
-        lineHeight = 26.sp,
-        letterSpacing = (-0.4).sp,
+        fontSize = 19.sp,
+        lineHeight = 25.sp,
+        letterSpacing = (-0.35).sp,
     ),
     titleMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 16.sp,
-        lineHeight = 22.sp,
+        fontSize = 15.5.sp,
+        lineHeight = 21.sp,
         letterSpacing = (-0.2).sp,
     ),
     bodyMedium = TextStyle(
@@ -134,14 +132,14 @@ private val TokitoTypography = Typography(
         fontWeight = FontWeight.Medium,
         fontSize = 11.5.sp,
         lineHeight = 16.sp,
-        letterSpacing = 0.4.sp,
+        letterSpacing = 0.25.sp,
     ),
     labelSmall = TextStyle(
         fontFamily = FontFamily.Monospace,
         fontWeight = FontWeight.Medium,
         fontSize = 10.5.sp,
         lineHeight = 14.sp,
-        letterSpacing = 0.6.sp,
+        letterSpacing = 0.9.sp,
     ),
 )
 
@@ -155,11 +153,11 @@ fun GalleryShareTheme(
         ThemePreference.LIGHT -> false
         ThemePreference.DARK -> true
     }
-    val ext = if (dark) DarkExtended else LightExtended
-    CompositionLocalProvider(LocalTokitoColors provides ext) {
+    val palette = if (dark) DarkPalette else LightPalette
+    CompositionLocalProvider(LocalAppPalette provides palette) {
         MaterialTheme(
             colorScheme = if (dark) DarkColors else LightColors,
-            typography = TokitoTypography,
+            typography = AppTypography,
             content = content,
         )
     }

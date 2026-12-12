@@ -12,21 +12,34 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -59,6 +72,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -70,6 +84,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.galleryshare.app.ui.MainViewModel
+import com.galleryshare.app.ui.components.LiveStatusDot
+import com.galleryshare.app.ui.components.StudioEase
 import com.galleryshare.app.ui.screens.DevicesScreen
 import com.galleryshare.app.ui.screens.FilesScreen
 import com.galleryshare.app.ui.screens.HomeScreen
@@ -79,7 +95,7 @@ import com.galleryshare.app.ui.screens.SendScreen
 import com.galleryshare.app.ui.screens.SettingsScreen
 import com.galleryshare.app.ui.screens.TransfersScreen
 import com.galleryshare.app.ui.theme.GalleryShareTheme
-import com.galleryshare.app.ui.theme.LocalTokitoColors
+import com.galleryshare.app.ui.theme.LocalAppPalette
 
 class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
@@ -171,12 +187,14 @@ private val DockTabs = listOf(
     DockTab("devices", "Devices", Icons.Rounded.Devices),
 )
 
+private fun dockIndex(route: String?): Int = DockTabs.indexOfFirst { it.route == route }
+
 @Composable
 private fun GalleryShareApp(viewModel: MainViewModel) {
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
-    val tk = LocalTokitoColors.current
+    val palette = LocalAppPalette.current
 
     val settings by viewModel.settings.collectAsState()
     val connected by viewModel.connectionHealthy.collectAsState()
@@ -237,7 +255,7 @@ private fun GalleryShareApp(viewModel: MainViewModel) {
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        MaterialTheme.colorScheme.primary.copy(alpha = if (tk.isDark) 0.11f else 0.08f),
+                        MaterialTheme.colorScheme.primary.copy(alpha = if (palette.isDark) 0.10f else 0.07f),
                         MaterialTheme.colorScheme.background,
                         MaterialTheme.colorScheme.background,
                     ),
@@ -248,10 +266,11 @@ private fun GalleryShareApp(viewModel: MainViewModel) {
             containerColor = Color.Transparent,
             snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = {
-                TokitoTopHeader(
+                AppTopHeader(
                     currentRoute = currentRoute,
                     isSubRoute = isSubRoute,
                     connected = connected,
+                    modeLabel = settings.connectionMode.label,
                     onBack = { navController.popBackStack() },
                     onOpenSettings = { navController.navigate("settings") { launchSingleTop = true } },
                 )
@@ -261,8 +280,37 @@ private fun GalleryShareApp(viewModel: MainViewModel) {
                 navController = navController,
                 startDestination = "home",
                 modifier = Modifier.padding(padding),
-                enterTransition = { fadeIn() },
-                exitTransition = { fadeOut() },
+                enterTransition = {
+                    val fromIdx = dockIndex(initialState.destination.route)
+                    val toIdx = dockIndex(targetState.destination.route)
+                    when {
+                        toIdx < 0 -> slideInVertically(tween(260, easing = StudioEase)) { it / 16 } +
+                            fadeIn(tween(220, easing = StudioEase))
+                        fromIdx < 0 -> fadeIn(tween(200, easing = StudioEase))
+                        toIdx >= fromIdx -> slideInHorizontally(tween(240, easing = StudioEase)) { it / 12 } +
+                            fadeIn(tween(220, easing = StudioEase))
+                        else -> slideInHorizontally(tween(240, easing = StudioEase)) { -it / 12 } +
+                            fadeIn(tween(220, easing = StudioEase))
+                    }
+                },
+                exitTransition = {
+                    val fromIdx = dockIndex(initialState.destination.route)
+                    val toIdx = dockIndex(targetState.destination.route)
+                    when {
+                        toIdx < 0 -> fadeOut(tween(160, easing = StudioEase))
+                        fromIdx < 0 -> slideOutVertically(tween(220, easing = StudioEase)) { it / 18 } +
+                            fadeOut(tween(180, easing = StudioEase))
+                        toIdx >= fromIdx -> slideOutHorizontally(tween(200, easing = StudioEase)) { -it / 14 } +
+                            fadeOut(tween(160, easing = StudioEase))
+                        else -> slideOutHorizontally(tween(200, easing = StudioEase)) { it / 14 } +
+                            fadeOut(tween(160, easing = StudioEase))
+                    }
+                },
+                popEnterTransition = { fadeIn(tween(220, easing = StudioEase)) },
+                popExitTransition = {
+                    slideOutVertically(tween(220, easing = StudioEase)) { it / 16 } +
+                        fadeOut(tween(180, easing = StudioEase))
+                },
             ) {
                 composable("home") {
                     HomeScreen(
@@ -358,8 +406,7 @@ private fun GalleryShareApp(viewModel: MainViewModel) {
             }
         }
 
-        // Detached Tokito Floating Pill Dock
-        TokitoFloatingDock(
+        FloatingDock(
             currentRoute = currentRoute,
             onNavigate = { route ->
                 navController.navigate(route) {
@@ -377,25 +424,26 @@ private fun GalleryShareApp(viewModel: MainViewModel) {
 }
 
 @Composable
-private fun TokitoTopHeader(
+private fun AppTopHeader(
     currentRoute: String,
     isSubRoute: Boolean,
     connected: Boolean,
+    modeLabel: String,
     onBack: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
-    val tk = LocalTokitoColors.current
+    val palette = LocalAppPalette.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 18.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (isSubRoute) {
                 IconButton(
@@ -403,8 +451,8 @@ private fun TokitoTopHeader(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(CircleShape)
-                        .background(tk.coreSurface)
-                        .border(1.dp, tk.shellBorder, CircleShape),
+                        .background(palette.surfaceElevated)
+                        .border(0.75.dp, palette.hairline, CircleShape),
                 ) {
                     Icon(
                         Icons.AutoMirrored.Rounded.ArrowBack,
@@ -413,7 +461,7 @@ private fun TokitoTopHeader(
                     )
                 }
             }
-            Column {
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text(
                     text = "GallerySync",
                     fontSize = 18.sp,
@@ -424,14 +472,9 @@ private fun TokitoTopHeader(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(if (connected) tk.verifiedGreen else MaterialTheme.colorScheme.onSurfaceVariant),
-                    )
+                    LiveStatusDot(active = connected)
                     Text(
-                        text = if (connected) "Tokito Link · Ready" else "Tokito Link · Local Standby",
+                        text = if (connected) "$modeLabel · Online" else "$modeLabel · Standby",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -440,18 +483,32 @@ private fun TokitoTopHeader(
         }
 
         val inSettings = currentRoute == "settings"
+        val settingsBg by animateColorAsState(
+            targetValue = if (inSettings) palette.accentSoft else palette.surfaceElevated,
+            animationSpec = tween(200, easing = StudioEase),
+            label = "settingsBg",
+        )
+        val settingsTint by animateColorAsState(
+            targetValue = if (inSettings) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            animationSpec = tween(200, easing = StudioEase),
+            label = "settingsTint",
+        )
         IconButton(
             onClick = onOpenSettings,
             modifier = Modifier
                 .size(42.dp)
                 .clip(CircleShape)
-                .background(if (inSettings) tk.accentSoft else tk.coreSurface)
-                .border(1.dp, if (inSettings) MaterialTheme.colorScheme.primary.copy(alpha = 0.4f) else tk.shellBorder, CircleShape),
+                .background(settingsBg)
+                .border(
+                    width = 0.75.dp,
+                    color = if (inSettings) MaterialTheme.colorScheme.primary.copy(alpha = 0.4f) else palette.hairline,
+                    shape = CircleShape,
+                ),
         ) {
             Icon(
                 Icons.Rounded.Settings,
                 contentDescription = "Settings",
-                tint = if (inSettings) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                tint = settingsTint,
                 modifier = Modifier.size(19.dp),
             )
         }
@@ -459,60 +516,91 @@ private fun TokitoTopHeader(
 }
 
 @Composable
-private fun TokitoFloatingDock(
+private fun FloatingDock(
     currentRoute: String,
     onNavigate: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val tk = LocalTokitoColors.current
+    val palette = LocalAppPalette.current
+    val activeIdx = dockIndex(currentRoute)
+
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(30.dp))
-            .background(tk.shell)
-            .border(1.dp, tk.shellBorder, RoundedCornerShape(30.dp))
+            .clip(RoundedCornerShape(28.dp))
+            .background(palette.surfaceRecessed)
+            .border(1.dp, palette.hairline, RoundedCornerShape(28.dp))
             .padding(4.dp),
     ) {
-        Row(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(26.dp))
-                .background(tk.coreSurface.copy(alpha = 0.96f))
-                .border(0.5.dp, tk.shellBorder, RoundedCornerShape(26.dp))
-                .padding(horizontal = 6.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
+                .height(54.dp)
+                .clip(RoundedCornerShape(24.dp))
+                .background(palette.surfaceElevated.copy(alpha = 0.96f))
+                .border(0.5.dp, palette.hairline, RoundedCornerShape(24.dp))
+                .padding(4.dp),
         ) {
-            DockTabs.forEach { tab ->
-                val selected = currentRoute == tab.route
-                val interactionSource = remember { MutableInteractionSource() }
-                Column(
+            val tabWidth = maxWidth / DockTabs.size
+            if (activeIdx >= 0) {
+                val pillOffset by animateDpAsState(
+                    targetValue = tabWidth * activeIdx,
+                    animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMedium),
+                    label = "dockSlider",
+                )
+                Box(
                     modifier = Modifier
-                        .weight(1f)
+                        .offset(x = pillOffset)
+                        .width(tabWidth)
+                        .fillMaxHeight()
                         .clip(RoundedCornerShape(20.dp))
-                        .background(if (selected) tk.accentSoft else Color.Transparent)
-                        .clickable(
-                            interactionSource = interactionSource,
-                            indication = null,
-                            onClick = { onNavigate(tab.route) },
+                        .background(palette.accentSoft),
+                )
+            }
+
+            Row(modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
+                DockTabs.forEach { tab ->
+                    val selected = currentRoute == tab.route
+                    val contentColor by animateColorAsState(
+                        targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        animationSpec = tween(200, easing = StudioEase),
+                        label = "tabColor",
+                    )
+                    val iconScale by animateFloatAsState(
+                        targetValue = if (selected) 1.07f else 1f,
+                        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+                        label = "tabScale",
+                    )
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(20.dp))
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = { onNavigate(tab.route) },
+                            ),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(
+                            imageVector = tab.icon,
+                            contentDescription = tab.label,
+                            tint = contentColor,
+                            modifier = Modifier
+                                .size(19.dp)
+                                .graphicsLayer(scaleX = iconScale, scaleY = iconScale),
                         )
-                        .padding(vertical = 7.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Icon(
-                        imageVector = tab.icon,
-                        contentDescription = tab.label,
-                        tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Text(
-                        text = tab.label,
-                        fontSize = 11.sp,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
+                        Text(
+                            text = tab.label,
+                            fontSize = 10.5.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = contentColor,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }

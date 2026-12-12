@@ -38,7 +38,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -63,12 +62,16 @@ import com.galleryshare.app.model.PeerDevice
 import com.galleryshare.app.model.PendingUriItem
 import com.galleryshare.app.model.TransferRecord
 import com.galleryshare.app.model.TransferState
-import com.galleryshare.app.ui.components.TokitoBezelCard
-import com.galleryshare.app.ui.components.TokitoEyebrow
-import com.galleryshare.app.ui.components.TokitoMetricTile
-import com.galleryshare.app.ui.components.TokitoPillButton
-import com.galleryshare.app.ui.components.TokitoStatusBadge
-import com.galleryshare.app.ui.theme.LocalTokitoColors
+import com.galleryshare.app.ui.components.ActionPillButton
+import com.galleryshare.app.ui.components.HeroBezelCard
+import com.galleryshare.app.ui.components.MetricTile
+import com.galleryshare.app.ui.components.RecessedField
+import com.galleryshare.app.ui.components.SectionOverline
+import com.galleryshare.app.ui.components.StaggeredEntrance
+import com.galleryshare.app.ui.components.StatusPill
+import com.galleryshare.app.ui.components.StudioEase
+import com.galleryshare.app.ui.components.SurfacePanel
+import com.galleryshare.app.ui.theme.LocalAppPalette
 
 fun formatByteCount(bytes: Long): String {
     if (bytes <= 0L) return "0 B"
@@ -96,7 +99,7 @@ fun HomeScreen(
     onRefreshConnection: () -> Unit,
     onSendClipboard: (String) -> Unit,
 ) {
-    val tk = LocalTokitoColors.current
+    val palette = LocalAppPalette.current
     val context = LocalContext.current
     var clipInput by remember { mutableStateOf("") }
     val activeCount = transfers.count { it.state == TransferState.ACTIVE || it.state == TransferState.VERIFYING }
@@ -104,201 +107,188 @@ fun HomeScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 104.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
-            TokitoBezelCard(accentHighlight = connected) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+            StaggeredEntrance(index = 0) {
+                HeroBezelCard(highlighted = connected) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Top,
                     ) {
-                        TokitoEyebrow(
-                            text = if (connected) "${settings.connectionMode.label} · Online" else "${settings.connectionMode.label} · Standby",
-                            dotColor = if (connected) tk.verifiedGreen else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = settings.deviceName,
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (settings.serverUrl.isNotBlank()) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            SectionOverline(text = if (connected) "Direct Link Active" else "Local Node Ready")
                             Text(
-                                text = settings.serverUrl,
-                                style = MaterialTheme.typography.labelSmall,
+                                text = settings.deviceName,
+                                style = MaterialTheme.typography.headlineSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = settings.serverUrl.ifBlank { "No target selected — tap Nearby or enter host URL" },
+                                style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                        } else {
-                            Text(
-                                text = "Pair a laptop or tap Nearby to establish direct link",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        }
+
+                        IconButton(
+                            onClick = onRefreshConnection,
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(palette.surfaceRecessed)
+                                .border(0.75.dp, palette.hairline, CircleShape),
+                        ) {
+                            Icon(
+                                Icons.Rounded.Refresh,
+                                contentDescription = "Refresh status",
+                                modifier = Modifier.size(17.dp),
                             )
                         }
                     }
 
-                    IconButton(
-                        onClick = onRefreshConnection,
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(tk.insetWell)
-                            .border(0.5.dp, tk.shellBorder, CircleShape),
-                    ) {
-                        Icon(
-                            Icons.Rounded.Refresh,
-                            contentDescription = "Refresh status",
-                            modifier = Modifier.size(18.dp),
-                            tint = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                }
-
-                // Asymmetric 1 : 1.25 telemetry strip
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    TokitoMetricTile(
-                        label = "Active / Queue",
-                        value = "$activeCount / ${transfers.size}",
-                        modifier = Modifier.weight(1f),
-                    )
-                    TokitoMetricTile(
-                        label = "Vault Stored",
-                        value = "${localFiles.size} · ${formatByteCount(totalStoredBytes)}",
-                        modifier = Modifier.weight(1.25f),
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    TokitoPillButton(
-                        label = "Send Files",
-                        icon = Icons.Rounded.ArrowUpward,
-                        onClick = onNavigateSend,
-                        modifier = Modifier.weight(1.1f),
-                        primary = true,
-                    )
-                    TokitoPillButton(
-                        label = "Receive",
-                        icon = Icons.Rounded.ArrowDownward,
-                        onClick = onNavigateReceive,
-                        modifier = Modifier.weight(1f),
-                        primary = false,
-                    )
-                }
-            }
-        }
-
-        item {
-            TokitoBezelCard(innerPadding = PaddingValues(16.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        TokitoEyebrow(text = "Discovery · mDNS / Hotspot")
-                        Text(
-                            text = if (nearbyPeers.isEmpty()) "Listening on local network" else "${nearbyPeers.size} peer device(s) reachable",
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        Text(
-                            text = "Lossless binary streams verified byte-for-byte via SHA-256",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Spacer(Modifier.width(10.dp))
-                    OutlinedButton(
-                        onClick = onNavigateNearby,
-                        shape = CircleShape,
-                    ) {
-                        Text("Nearby (${nearbyPeers.size})")
-                    }
-                }
-            }
-        }
-
-        item {
-            TokitoBezelCard(innerPadding = PaddingValues(16.dp)) {
-                TokitoEyebrow(text = "Clipboard · Manual Sync")
-                Text("Cross-device snippets & links", style = MaterialTheme.typography.titleMedium)
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    OutlinedTextField(
-                        value = clipInput,
-                        onValueChange = { clipInput = it },
-                        modifier = Modifier.weight(1f),
-                        placeholder = { Text("Paste URL or snippet") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                    )
-                    TokitoPillButton(
-                        label = "Push",
-                        onClick = {
-                            onSendClipboard(clipInput)
-                            clipInput = ""
-                        },
-                        enabled = clipInput.isNotBlank(),
-                        modifier = Modifier.width(86.dp),
-                        primary = true,
-                    )
-                }
-
-                clipboard.take(3).forEach { entry ->
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(tk.insetWell)
-                            .border(0.5.dp, tk.shellBorder, RoundedCornerShape(12.dp))
-                            .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        MetricTile(
+                            label = "Active / Queue",
+                            value = "$activeCount / ${transfers.size}",
+                            modifier = Modifier.weight(1f),
+                        )
+                        MetricTile(
+                            label = "Vault Stored",
+                            value = "${localFiles.size} · ${formatByteCount(totalStoredBytes)}",
+                            modifier = Modifier.weight(1.25f),
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        ActionPillButton(
+                            label = "Send Files",
+                            icon = Icons.Rounded.ArrowUpward,
+                            onClick = onNavigateSend,
+                            modifier = Modifier.weight(1.1f),
+                            primary = true,
+                        )
+                        ActionPillButton(
+                            label = "Receive",
+                            icon = Icons.Rounded.ArrowDownward,
+                            onClick = onNavigateReceive,
+                            modifier = Modifier.weight(1f),
+                            primary = false,
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
+            StaggeredEntrance(index = 1) {
+                SurfacePanel {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            SectionOverline(text = "Discovery · mDNS / Hotspot")
                             Text(
-                                text = entry.sourceDeviceName,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
+                                text = if (nearbyPeers.isEmpty()) "Listening on local network" else "${nearbyPeers.size} peer device(s) found",
+                                style = MaterialTheme.typography.titleMedium,
                             )
                             Text(
-                                text = entry.text,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                                text = "Bit-exact binary streams · SHA-256 verified",
                                 style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        IconButton(
+                        Spacer(Modifier.width(10.dp))
+                        OutlinedButton(onClick = onNavigateNearby, shape = CircleShape) {
+                            Text("Nearby (${nearbyPeers.size})")
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            StaggeredEntrance(index = 2) {
+                SurfacePanel {
+                    SectionOverline(text = "Manual Clipboard")
+                    Text("Share snippets & links", style = MaterialTheme.typography.titleMedium)
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        RecessedField(
+                            value = clipInput,
+                            onValueChange = { clipInput = it },
+                            placeholder = "Paste URL or snippet",
+                            modifier = Modifier.weight(1f),
+                        )
+                        ActionPillButton(
+                            label = "Push",
                             onClick = {
-                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                cm.setPrimaryClip(ClipData.newPlainText("GalleryShare", entry.text))
+                                onSendClipboard(clipInput)
+                                clipInput = ""
                             },
+                            enabled = clipInput.isNotBlank(),
+                            modifier = Modifier.width(84.dp),
+                            height = 44.dp,
+                        )
+                    }
+
+                    clipboard.take(3).forEach { entry ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(palette.surfaceRecessed)
+                                .border(0.5.dp, palette.hairline, RoundedCornerShape(12.dp))
+                                .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(
-                                Icons.Rounded.ContentCopy,
-                                contentDescription = "Copy text",
-                                modifier = Modifier.size(18.dp),
-                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = entry.sourceDeviceName,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                Text(
+                                    text = entry.text,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                            IconButton(
+                                onClick = {
+                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    cm.setPrimaryClip(ClipData.newPlainText("GallerySync", entry.text))
+                                },
+                            ) {
+                                Icon(
+                                    Icons.Rounded.ContentCopy,
+                                    contentDescription = "Copy text",
+                                    modifier = Modifier.size(17.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -312,7 +302,7 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Recent Transfers", style = MaterialTheme.typography.titleMedium)
+                    SectionOverline(text = "Recent Transfers")
                     Text(
                         "${transfers.size} total",
                         style = MaterialTheme.typography.labelSmall,
@@ -345,97 +335,98 @@ fun SendScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 104.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
-            TokitoBezelCard(accentHighlight = pendingItems.isNotEmpty()) {
-                TokitoEyebrow(text = "Lossless Binary · ${chunkSizeMb}MB Chunks")
-                Text("Send Original Files", style = MaterialTheme.typography.headlineSmall)
-                Text(
-                    "Bit-exact transfer for PDFs, docs, RAW photos, videos, and archives with automatic duplicate skip.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            StaggeredEntrance(index = 0) {
+                HeroBezelCard(highlighted = pendingItems.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        SectionOverline(text = "Lossless Binary · ${chunkSizeMb} MB Chunks")
+                        Text("Send Original Files", style = MaterialTheme.typography.headlineSmall)
+                        Text(
+                            "Transfers byte-for-byte with SHA-256 verification and automatic duplicate skipping.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
 
-                OutlinedTextField(
-                    value = customUrl,
-                    onValueChange = {
-                        customUrl = it
-                        onSelectTargetUrl(it)
-                    },
-                    label = { Text("Destination URL") },
-                    placeholder = { Text("http://192.168.100.10:8765") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                )
+                    RecessedField(
+                        value = customUrl,
+                        onValueChange = {
+                            customUrl = it
+                            onSelectTargetUrl(it)
+                        },
+                        label = "Destination URL",
+                        placeholder = "http://192.168.100.10:8765",
+                    )
 
-                if (nearbyPeers.isNotEmpty() || pairedDevices.isNotEmpty()) {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(nearbyPeers.take(4)) { peer ->
-                            FilterChip(
-                                selected = customUrl == peer.httpBaseUrl,
-                                onClick = {
-                                    customUrl = peer.httpBaseUrl
-                                    onSelectTargetUrl(peer.httpBaseUrl)
-                                },
-                                label = { Text("${peer.displayName} · ${peer.connectionMethod}") },
-                            )
-                        }
-                        items(pairedDevices.take(4)) { dev ->
-                            FilterChip(
-                                selected = customUrl == dev.hostUrl,
-                                onClick = {
-                                    customUrl = dev.hostUrl
-                                    onSelectTargetUrl(dev.hostUrl)
-                                },
-                                label = { Text(dev.displayName) },
-                            )
+                    if (nearbyPeers.isNotEmpty() || pairedDevices.isNotEmpty()) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(nearbyPeers.take(4)) { peer ->
+                                FilterChip(
+                                    selected = customUrl == peer.httpBaseUrl,
+                                    onClick = {
+                                        customUrl = peer.httpBaseUrl
+                                        onSelectTargetUrl(peer.httpBaseUrl)
+                                    },
+                                    label = { Text("${peer.displayName} · ${peer.connectionMethod}") },
+                                )
+                            }
+                            items(pairedDevices.take(4)) { dev ->
+                                FilterChip(
+                                    selected = customUrl == dev.hostUrl,
+                                    onClick = {
+                                        customUrl = dev.hostUrl
+                                        onSelectTargetUrl(dev.hostUrl)
+                                    },
+                                    label = { Text(dev.displayName) },
+                                )
+                            }
                         }
                     }
-                }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    TokitoPillButton(
-                        label = "Files",
-                        icon = Icons.AutoMirrored.Rounded.InsertDriveFile,
-                        onClick = onPickFiles,
-                        modifier = Modifier.weight(1f),
-                        primary = false,
-                    )
-                    TokitoPillButton(
-                        label = "Folder",
-                        icon = Icons.Rounded.FolderOpen,
-                        onClick = onPickFolder,
-                        modifier = Modifier.weight(1f),
-                        primary = false,
-                    )
-                }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        ActionPillButton(
+                            label = "Files",
+                            icon = Icons.AutoMirrored.Rounded.InsertDriveFile,
+                            onClick = onPickFiles,
+                            modifier = Modifier.weight(1f),
+                            primary = false,
+                        )
+                        ActionPillButton(
+                            label = "Folder",
+                            icon = Icons.Rounded.FolderOpen,
+                            onClick = onPickFolder,
+                            modifier = Modifier.weight(1f),
+                            primary = false,
+                        )
+                    }
 
-                TokitoPillButton(
-                    label = "Send ${pendingItems.size} File(s) Losslessly",
-                    icon = Icons.Rounded.ArrowUpward,
-                    onClick = onStartSend,
-                    enabled = pendingItems.isNotEmpty() && customUrl.isNotBlank(),
-                    modifier = Modifier.fillMaxWidth(),
-                    primary = true,
-                )
-
-                if (pendingItems.isNotEmpty()) {
-                    OutlinedButton(
-                        onClick = onClearItems,
+                    ActionPillButton(
+                        label = "Send ${pendingItems.size} File(s) Losslessly",
+                        icon = Icons.Rounded.ArrowUpward,
+                        onClick = onStartSend,
+                        enabled = pendingItems.isNotEmpty() && customUrl.isNotBlank(),
                         modifier = Modifier.fillMaxWidth(),
-                        shape = CircleShape,
-                    ) {
-                        Text("Clear Selection")
+                        primary = true,
+                    )
+
+                    if (pendingItems.isNotEmpty()) {
+                        OutlinedButton(
+                            onClick = onClearItems,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = CircleShape,
+                        ) {
+                            Text("Clear Selection")
+                        }
                     }
                 }
             }
         }
 
         items(pendingItems, key = { it.uri.toString() }) { item ->
-            TokitoBezelCard(outerRadius = 18.dp, shellPadding = 3.dp, innerPadding = PaddingValues(14.dp)) {
+            SurfacePanel(radius = 16.dp, padding = PaddingValues(14.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -467,58 +458,62 @@ fun ReceiveScreen(
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 104.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
-            TokitoBezelCard {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        TokitoEyebrow(text = "Incoming · Laptop Outbox")
-                        Text("Receive Files", style = MaterialTheme.typography.headlineSmall)
+            StaggeredEntrance(index = 0) {
+                SurfacePanel {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            SectionOverline(text = "Incoming Outbox")
+                            Text("Receive Files", style = MaterialTheme.typography.headlineSmall)
+                        }
+                        OutlinedButton(onClick = onRefresh, shape = CircleShape) { Text("Refresh") }
                     }
-                    OutlinedButton(onClick = onRefresh, shape = CircleShape) { Text("Refresh") }
+                    Text(
+                        if (downloadTreeUri.isBlank()) "Destination: Downloads/GallerySync (or pick a custom SAF folder)"
+                        else "Destination: Custom SAF folder configured",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    ActionPillButton(
+                        label = "Choose Receive Folder",
+                        icon = Icons.Rounded.FolderOpen,
+                        onClick = onChooseFolder,
+                        modifier = Modifier.fillMaxWidth(),
+                        primary = false,
+                    )
                 }
-                Text(
-                    if (downloadTreeUri.isBlank()) "Destination: Downloads/GallerySync (or pick a custom SAF folder)"
-                    else "Destination: Custom SAF folder configured",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                TokitoPillButton(
-                    label = "Choose Receive Folder",
-                    icon = Icons.Rounded.FolderOpen,
-                    onClick = onChooseFolder,
-                    modifier = Modifier.fillMaxWidth(),
-                    primary = false,
-                )
             }
         }
 
         if (inboxFiles.isEmpty()) {
             item {
-                TokitoBezelCard {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text("Inbox clear", style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            "Drop files on your laptop's Send to phone panel, then tap Refresh.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                StaggeredEntrance(index = 1) {
+                    SurfacePanel {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text("Inbox clear", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "Drop files on your laptop's Send to phone panel, then tap Refresh.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }
         } else {
             items(inboxFiles, key = { it.id }) { file ->
-                TokitoBezelCard(outerRadius = 18.dp, shellPadding = 3.dp, innerPadding = PaddingValues(14.dp)) {
+                SurfacePanel(radius = 16.dp, padding = PaddingValues(14.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -533,11 +528,11 @@ fun ReceiveScreen(
                             )
                         }
                         Spacer(Modifier.width(8.dp))
-                        TokitoPillButton(
+                        ActionPillButton(
                             label = "Accept",
                             onClick = { onDownloadFile(file) },
                             modifier = Modifier.width(96.dp),
-                            primary = true,
+                            height = 40.dp,
                         )
                     }
                 }
@@ -553,63 +548,66 @@ fun NearbyScreen(
     onRefreshDiscovery: () -> Unit,
     onSelectPeer: (PeerDevice) -> Unit,
 ) {
-    val tk = LocalTokitoColors.current
+    val palette = LocalAppPalette.current
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 104.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
-            TokitoBezelCard {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        TokitoEyebrow(
-                            text = if (diagnostics.mDnsActive) "mDNS Active · UDP 5353" else "Discovery Idle",
-                            dotColor = if (diagnostics.mDnsActive) tk.verifiedGreen else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text("Nearby Radar", style = MaterialTheme.typography.headlineSmall)
+            StaggeredEntrance(index = 0) {
+                SurfacePanel {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            SectionOverline(
+                                text = if (diagnostics.mDnsActive) "mDNS Active · UDP 5353" else "Discovery Standby",
+                            )
+                            Text("Nearby Radar", style = MaterialTheme.typography.headlineSmall)
+                        }
+                        OutlinedButton(onClick = onRefreshDiscovery, shape = CircleShape) { Text("Scan") }
                     }
-                    OutlinedButton(onClick = onRefreshDiscovery, shape = CircleShape) { Text("Scan") }
-                }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    TokitoMetricTile(
-                        label = "Wi-Fi",
-                        value = if (diagnostics.wifiConnected) "Linked" else "Offline",
-                        modifier = Modifier.weight(1f),
-                    )
-                    TokitoMetricTile(
-                        label = "Hotspot",
-                        value = if (diagnostics.hotspotLikelyActive) "Active" else "Standby",
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                Text(
-                    "Wi-Fi Direct hardware API: ${diagnostics.wifiDirectSupported}. ${diagnostics.wifiDirectNote}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-
-        if (peers.isEmpty()) {
-            item {
-                TokitoBezelCard {
-                    Text("No mDNS devices discovered yet", style = MaterialTheme.typography.titleMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        MetricTile(
+                            label = "Wi-Fi",
+                            value = if (diagnostics.wifiConnected) "Linked" else "Offline",
+                            modifier = Modifier.weight(1f),
+                        )
+                        MetricTile(
+                            label = "Hotspot",
+                            value = if (diagnostics.hotspotLikelyActive) "Active" else "Standby",
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                     Text(
-                        "Connect both devices to the same Wi-Fi, Hotspot, or USB cable (`http://127.0.0.1:8765`), or pair via QR on Devices.",
+                        "Wi-Fi Direct hardware API: ${diagnostics.wifiDirectSupported}. ${diagnostics.wifiDirectNote}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
+        }
+
+        if (peers.isEmpty()) {
+            item {
+                StaggeredEntrance(index = 1) {
+                    SurfacePanel {
+                        Text("No mDNS devices discovered yet", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Connect both devices to the same Wi-Fi, Hotspot, or USB cable (http://127.0.0.1:8765), or pair via QR on Devices.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
         } else {
             items(peers, key = { it.deviceId }) { peer ->
-                TokitoBezelCard(outerRadius = 20.dp, shellPadding = 3.dp, innerPadding = PaddingValues(14.dp)) {
+                SurfacePanel(radius = 16.dp, padding = PaddingValues(14.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -624,14 +622,14 @@ fun NearbyScreen(
                                 modifier = Modifier
                                     .size(40.dp)
                                     .clip(CircleShape)
-                                    .background(tk.accentSoft),
+                                    .background(palette.accentSoft),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
                                     Icons.Rounded.Devices,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp),
+                                    modifier = Modifier.size(19.dp),
                                 )
                             }
                             Column {
@@ -644,11 +642,11 @@ fun NearbyScreen(
                             }
                         }
                         Spacer(Modifier.width(8.dp))
-                        TokitoPillButton(
+                        ActionPillButton(
                             label = "Connect",
                             onClick = { onSelectPeer(peer) },
-                            modifier = Modifier.width(104.dp),
-                            primary = true,
+                            modifier = Modifier.width(102.dp),
+                            height = 40.dp,
                         )
                     }
                 }
@@ -664,20 +662,20 @@ fun TransferRowCard(
     onResume: (() -> Unit)? = null,
     onCancel: (() -> Unit)? = null,
 ) {
-    val tk = LocalTokitoColors.current
+    val palette = LocalAppPalette.current
     val animatedProgress by animateFloatAsState(
         targetValue = tr.progressFraction.coerceIn(0f, 1f),
-        animationSpec = tween(durationMillis = 220),
+        animationSpec = tween(durationMillis = 220, easing = StudioEase),
         label = "transferProgress",
     )
     val (badgeColor, badgeBg) = when (tr.state) {
-        TransferState.COMPLETED -> tk.verifiedGreen to tk.verifiedBg
+        TransferState.COMPLETED -> palette.positive to palette.positiveBg
         TransferState.FAILED, TransferState.CANCELLED -> MaterialTheme.colorScheme.error to MaterialTheme.colorScheme.error.copy(alpha = 0.14f)
-        TransferState.PAUSED, TransferState.PENDING_APPROVAL -> tk.amberText to tk.amberBg
-        else -> MaterialTheme.colorScheme.primary to tk.accentSoft
+        TransferState.PAUSED, TransferState.PENDING_APPROVAL -> palette.warning to palette.warningBg
+        else -> MaterialTheme.colorScheme.primary to palette.accentSoft
     }
 
-    TokitoBezelCard(outerRadius = 20.dp, shellPadding = 3.dp, innerPadding = PaddingValues(16.dp)) {
+    SurfacePanel(radius = 18.dp, padding = PaddingValues(15.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -691,14 +689,14 @@ fun TransferRowCard(
                 modifier = Modifier.weight(1f),
             )
             Spacer(Modifier.width(8.dp))
-            TokitoStatusBadge(text = tr.state.name, color = badgeColor, backgroundColor = badgeBg)
+            StatusPill(text = tr.state.name, color = badgeColor, backgroundColor = badgeBg)
         }
 
         LinearProgressIndicator(
             progress = { animatedProgress },
             modifier = Modifier.fillMaxWidth().height(5.dp).clip(CircleShape),
             strokeCap = StrokeCap.Round,
-            trackColor = tk.insetWell,
+            trackColor = palette.surfaceRecessed,
         )
 
         val speedText = if (tr.speedBps > 0) " · ${formatByteCount(tr.speedBps.toLong())}/s" else ""
@@ -713,7 +711,7 @@ fun TransferRowCard(
             Text(
                 "SHA-256 ${tr.verifiedSha256.take(16)}...",
                 style = MaterialTheme.typography.labelSmall,
-                color = tk.verifiedGreen,
+                color = palette.positive,
             )
         }
         if (tr.errorMessage.isNotBlank()) {
@@ -725,7 +723,12 @@ fun TransferRowCard(
                     OutlinedButton(onClick = onPause, shape = CircleShape) { Text("Pause") }
                 }
                 if ((tr.state == TransferState.PAUSED || tr.state == TransferState.FAILED) && onResume != null) {
-                    TokitoPillButton(label = "Resume", onClick = onResume, modifier = Modifier.width(104.dp))
+                    ActionPillButton(
+                        label = "Resume",
+                        onClick = onResume,
+                        modifier = Modifier.width(102.dp),
+                        height = 38.dp,
+                    )
                 }
                 if (tr.state != TransferState.COMPLETED && tr.state != TransferState.CANCELLED && onCancel != null) {
                     OutlinedButton(onClick = onCancel, shape = CircleShape) { Text("Cancel") }
