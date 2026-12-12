@@ -10,7 +10,7 @@
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/icon-192.png" />
-  <link rel="stylesheet" href="/static/styles.css?v=8" />
+  <link rel="stylesheet" href="/static/styles.css?v=9" />
   <title>GallerySync</title>
 </head>
 <body>
@@ -48,6 +48,12 @@
               <span>Destination</span>
             </span>
             <span id="mobileSaveDir" class="row-value mono-text">Loading</span>
+          </div>
+          <div class="inset-row inset-row-stack">
+            <span class="row-label">
+              <span>Mode &amp; integrity</span>
+            </span>
+            <span id="mobileModeText" class="row-value">Lossless SHA-256</span>
           </div>
         </div>
 
@@ -129,21 +135,60 @@
           <div class="empty-sub">PDFs and other files shared on your laptop will appear here.</div>
         </div>
       </section>
+
+      <section id="mobileClipboardCard" class="surface-card">
+        <div class="queue-header">
+          <div>
+            <h2>Clipboard</h2>
+            <p class="card-desc">Share text or links manually with your laptop.</p>
+          </div>
+          <button id="mobileClipboardRefreshBtn" class="btn btn-plain btn-sm" type="button">Refresh</button>
+        </div>
+        <div class="field-block">
+          <textarea id="mobileClipboardInput" class="textarea-input" placeholder="Paste text, snippet, or URL..."></textarea>
+        </div>
+        <div class="btn-row" style="margin-top:10px;">
+          <button id="mobileClipboardSendBtn" class="btn btn-secondary btn-sm" type="button">Share Text</button>
+        </div>
+        <ul id="mobileClipboardList" class="compact-list" style="margin-top:12px;"></ul>
+      </section>
     </main>
 
     <section id="laptopView" class="view-stack hidden">
       <div class="bento-grid">
         <article class="surface-card connect-card">
           <div class="card-head">
-            <h2>Connect device</h2>
-            <p class="card-desc">Scan this QR code with your phone camera.</p>
+            <h2>Connect &amp; pair device</h2>
+            <p id="connectSubtitle" class="card-desc">Scan this QR code with your phone browser or native GallerySync app.</p>
+          </div>
+
+          <div class="field-block" style="margin-bottom:14px;">
+            <span class="field-label">Connection mode</span>
+            <div class="segmented-control" role="group" aria-label="Connection mode">
+              <button class="segment-btn" data-mode="offline_direct" type="button">Offline Direct</button>
+              <button class="segment-btn is-active" data-mode="local_network" type="button">Local Wi-Fi</button>
+              <button class="segment-btn" data-mode="remote_tunnel" type="button">Remote Tunnel</button>
+            </div>
+            <div id="modeGuidance" class="mode-guidance">Local Wi-Fi mode: direct transfers over the same router without cloud relay.</div>
           </div>
 
           <div class="qr-stage">
             <div class="qr-frame">
-              <img id="qrImage" width="168" height="168" alt="QR code to open the mobile gallery uploader" />
+              <img id="qrImage" width="168" height="168" alt="QR code to connect or pair mobile device" />
             </div>
           </div>
+
+          <div id="pairConfirmBox" class="confirm-code-box hidden" style="margin-bottom:12px;">
+            <span>Pairing confirmation code</span>
+            <span id="pairConfirmDigits" class="confirm-code-digits">------</span>
+          </div>
+
+          <div class="btn-row" style="justify-content:center; margin-bottom:12px;">
+            <button id="startPairBtn" class="btn btn-tinted btn-sm" type="button">Pair Native App QR</button>
+            <button id="showBrowserQrBtn" class="btn btn-plain btn-sm hidden" type="button">Show Browser QR</button>
+          </div>
+
+          <ul id="pendingPairingsList" class="compact-list hidden" style="margin-bottom:12px;"></ul>
 
           <div class="url-bar">
             <input id="lanUrlInput" type="text" readonly aria-label="Mobile upload URL" />
@@ -212,6 +257,11 @@
               </div>
 
               <div class="field-block">
+                <label class="field-label" for="deviceNameInput">Device name</label>
+                <input id="deviceNameInput" type="text" placeholder="My Windows PC" maxlength="64" />
+              </div>
+
+              <div class="field-block">
                 <label class="field-label" for="pinConfigInput">Upload PIN</label>
                 <input id="pinConfigInput" type="text" placeholder="Optional — required for remote tunnel" autocomplete="off" />
               </div>
@@ -224,6 +274,24 @@
                 <div class="field-block">
                   <label class="field-label" for="maxFileMbInput">Max file size (MB)</label>
                   <input id="maxFileMbInput" class="tabular" type="number" min="1" max="20480" step="1" required />
+                </div>
+              </div>
+
+              <div class="field-grid-2">
+                <div class="field-block">
+                  <label class="field-label" for="chunkSizeSelect">Chunk size (MB)</label>
+                  <select id="chunkSizeSelect">
+                    <option value="1">1 MB (unstable Wi-Fi)</option>
+                    <option value="2" selected>2 MB (recommended)</option>
+                    <option value="4">4 MB (fast LAN / USB)</option>
+                  </select>
+                </div>
+                <div class="field-block">
+                  <label class="field-label" for="autoAcceptInput">Trusted auto-accept</label>
+                  <select id="autoAcceptInput">
+                    <option value="false">Ask on each transfer</option>
+                    <option value="true">Allow trusted devices</option>
+                  </select>
                 </div>
               </div>
 
@@ -252,6 +320,10 @@
                 <span id="statTotalBytes" class="metric-value tabular">0 B</span>
               </div>
               <div class="metric-cell">
+                <span class="metric-label">Disk free</span>
+                <span id="statDiskFree" class="metric-value tabular">--</span>
+              </div>
+              <div class="metric-cell">
                 <span class="metric-label">This session</span>
                 <span id="statSessionUploads" class="metric-value tabular">0</span>
               </div>
@@ -259,6 +331,57 @@
           </article>
         </div>
       </div>
+
+      <article id="pendingApprovalsCard" class="surface-card hidden">
+        <div class="card-head">
+          <h2>Incoming transfer approvals</h2>
+          <p class="card-desc">Untrusted or manual-approval transfers waiting for your confirmation.</p>
+        </div>
+        <ul id="pendingApprovalsList" class="compact-list"></ul>
+      </article>
+
+      <div class="ecosystem-grid">
+        <article class="surface-card">
+          <div class="queue-header">
+            <div>
+              <h2>Devices &amp; discovery</h2>
+              <p id="discoverySummary" class="card-desc">mDNS &amp; paired devices on local network</p>
+            </div>
+            <button id="refreshDevicesBtn" class="btn btn-plain btn-sm" type="button">Refresh</button>
+          </div>
+          <ul id="nearbyDevicesList" class="compact-list" style="margin-bottom:10px;"></ul>
+          <ul id="trustedDevicesList" class="compact-list"></ul>
+          <div id="devicesEmpty" class="empty-state compact-empty">
+            <div class="empty-title">No paired devices yet</div>
+            <div class="empty-sub">Tap Pair Native App QR above to trust an Android phone.</div>
+          </div>
+        </article>
+
+        <article class="surface-card">
+          <div class="queue-header">
+            <div>
+              <h2>Clipboard sync</h2>
+              <p class="card-desc">Manually share URLs, code snippets, or text across devices.</p>
+            </div>
+            <button id="refreshClipboardBtn" class="btn btn-plain btn-sm" type="button">Refresh</button>
+          </div>
+          <div class="field-block">
+            <textarea id="clipboardInput" class="textarea-input" placeholder="Paste text, link, or code snippet to share..."></textarea>
+          </div>
+          <div class="btn-row" style="margin-top:10px;">
+            <button id="clipboardSendBtn" class="btn btn-primary btn-sm" type="button">Share Snippet</button>
+          </div>
+          <ul id="clipboardList" class="compact-list" style="margin-top:12px;"></ul>
+        </article>
+      </div>
+
+      <article id="serverTransfersCard" class="surface-card hidden">
+        <div class="card-head">
+          <h2>Active chunked transfers</h2>
+          <p class="card-desc">Real-time SHA-256 verified streams across connected devices.</p>
+        </div>
+        <ul id="serverTransfersList" class="compact-list"></ul>
+      </article>
 
       <article id="laptopDropZone" class="surface-card upload-card">
         <div class="queue-header">
@@ -321,6 +444,7 @@
     </section>
   </div>
 
-  <script src="/static/app.js?v=8" defer></script>
+  <script src="/static/sha256.js?v=9" defer></script>
+  <script src="/static/app.js?v=9" defer></script>
 </body>
 </html>
