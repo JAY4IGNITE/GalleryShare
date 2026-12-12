@@ -21,6 +21,7 @@
   --tint-indigo: #d93f50;
   --tint-on: #ffffff;
   --tint-soft: rgba(217, 63, 80, 0.12);
+  --tint-soft-hover: rgba(217, 63, 80, 0.20);
 
   --green: #188a55;
   --green-soft: rgba(24, 138, 85, 0.12);
@@ -65,6 +66,7 @@
     --tint-indigo: #ed5564;
     --tint-on: #ffffff;
     --tint-soft: rgba(237, 85, 100, 0.16);
+    --tint-soft-hover: rgba(237, 85, 100, 0.25);
 
     --green: #30d158;
     --green-soft: rgba(48, 209, 88, 0.15);
@@ -117,17 +119,6 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
-}
-
-img {
-  outline: 1px solid rgba(0, 0, 0, 0.08);
-  outline-offset: -1px;
-}
-
-@media (prefers-color-scheme: dark) {
-  img {
-    outline-color: rgba(255, 255, 255, 0.08);
-  }
 }
 
 h1, h2, h3, p {
@@ -463,17 +454,17 @@ select:focus-visible {
 
 .btn-lg {
   height: 46px;
-  padding: 0 18px;
+  padding: 0 20px;
   font-size: 15px;
   font-weight: 600;
-  border-radius: 12px;
+  border-radius: var(--radius-control);
 }
 
 .btn-sm {
   height: 32px;
   padding: 0 12px;
   font-size: 13px;
-  border-radius: 8px;
+  border-radius: 10px;
 }
 
 .btn-copy {
@@ -508,7 +499,7 @@ select:focus-visible {
 }
 
 .btn-tinted:hover:not(:disabled) {
-  background: rgba(0, 113, 227, 0.16);
+  background: var(--tint-soft-hover);
 }
 
 .btn-plain {
@@ -582,7 +573,7 @@ select {
 select {
   appearance: none;
   padding-right: 34px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%236e6e73' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2384848c' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 10px center;
 }
@@ -723,10 +714,11 @@ select:focus {
   justify-content: center;
   align-items: center;
   padding: 14px;
-  border-radius: 16px;
+  border-radius: 18px;
   background: #ffffff;
   border: 1px solid var(--separator);
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
+  overflow: hidden;
 }
 
 .qr-frame img {
@@ -901,10 +893,11 @@ select:focus {
 
 .metrics-strip {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   background: var(--bg-grouped);
   border: 1px solid var(--separator);
   border-radius: var(--radius-group);
+  overflow: hidden;
 }
 
 .metric-cell {
@@ -912,13 +905,28 @@ select:focus {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-width: 0;
 }
 
 .metric-cell + .metric-cell {
   border-left: 1px solid var(--separator);
 }
 
-@media (max-width: 520px) {
+@media (max-width: 720px) {
+  .metrics-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .metric-cell:nth-child(3) {
+    border-left: 0;
+  }
+
+  .metric-cell:nth-child(n + 3) {
+    border-top: 1px solid var(--separator);
+  }
+}
+
+@media (max-width: 440px) {
   .metrics-strip {
     grid-template-columns: 1fr;
   }
@@ -1016,17 +1024,31 @@ select:focus {
 }
 
 @media (max-width: 520px) {
+  .topbar {
+    padding: 0 12px;
+  }
+
   .topbar-inner {
-    padding: 10px 16px;
+    padding: 8px 14px;
+    min-height: 52px;
+    gap: 10px;
   }
 
   .container {
-    padding: 16px 14px 44px;
+    padding: 16px 12px 48px;
+  }
+
+  .view-stack {
+    gap: 16px;
   }
 
   .surface-card {
     padding: 18px;
-    border-radius: 16px;
+    border-radius: 20px;
+  }
+
+  .entity-row {
+    flex-wrap: wrap;
   }
 }
 
@@ -1093,8 +1115,8 @@ select:focus {
 /* Devices, Approvals, Clipboard */
 .ecosystem-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
 }
 
 @media (max-width: 820px) {
@@ -1154,8 +1176,8 @@ select:focus {
 }
 
 .approval-banner {
-  border-color: rgba(255, 149, 0, 0.35);
-  background: rgba(255, 149, 0, 0.08);
+  border-color: rgba(255, 159, 10, 0.35);
+  background: var(--amber-soft);
 }
 
 .confirm-code-box {
@@ -1216,8 +1238,8 @@ select:focus {
 }
 
 .btn-xs {
-  height: 26px;
-  padding: 0 9px;
-  font-size: 11.5px;
-  border-radius: 7px;
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+  border-radius: 9px;
 }

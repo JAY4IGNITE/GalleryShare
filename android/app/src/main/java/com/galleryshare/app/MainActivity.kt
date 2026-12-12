@@ -13,6 +13,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -247,7 +248,12 @@ private fun GalleryShareApp(viewModel: MainViewModel) {
     ) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
-            snackbarHost = { SnackbarHost(snackbarHostState) },
+            snackbarHost = {
+                SnackbarHost(
+                    hostState = snackbarHostState,
+                    modifier = Modifier.padding(bottom = if (isSubRoute) 8.dp else 86.dp),
+                )
+            },
             topBar = {
                 AppTopBar(
                     currentRoute = currentRoute,
@@ -389,20 +395,26 @@ private fun GalleryShareApp(viewModel: MainViewModel) {
             }
         }
 
-        TranslucentNavPill(
-            currentRoute = currentRoute,
-            onNavigate = { route ->
-                navController.navigate(route) {
-                    launchSingleTop = true
-                    popUpTo("home") { saveState = true }
-                    restoreState = true
-                }
-            },
+        AnimatedVisibility(
+            visible = !isSubRoute,
+            enter = fadeIn(tween(180)) + slideInVertically(tween(220, easing = SmoothEase)) { it / 2 },
+            exit = fadeOut(tween(140)) + slideOutVertically(tween(180, easing = SmoothEase)) { it / 2 },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .windowInsetsPadding(WindowInsets.navigationBars)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
-        )
+        ) {
+            TranslucentNavPill(
+                currentRoute = currentRoute,
+                onNavigate = { route ->
+                    navController.navigate(route) {
+                        launchSingleTop = true
+                        popUpTo("home") { saveState = true }
+                        restoreState = true
+                    }
+                },
+            )
+        }
     }
 }
 
@@ -471,23 +483,21 @@ private fun AppTopBar(
             }
         }
 
-        val inSettings = currentRoute == "settings"
-        IconButton(
-            onClick = onOpenSettings,
-            modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(
-                    if (inSettings) MaterialTheme.colorScheme.secondaryContainer
-                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                ),
-        ) {
-            Icon(
-                painter = painterResource(if (inSettings) R.drawable.ic_nav_settings_filled else R.drawable.ic_nav_settings),
-                contentDescription = "Settings",
-                tint = if (inSettings) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(19.dp),
-            )
+        if (!isSubRoute) {
+            IconButton(
+                onClick = onOpenSettings,
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_nav_settings),
+                    contentDescription = "Settings",
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(19.dp),
+                )
+            }
         }
     }
 }

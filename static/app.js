@@ -209,14 +209,16 @@ function applyDeviceMode(isLocal) {
 function updateQrAndUrl(url) {
   state.selectedUrl = url;
   el.lanUrlInput.value = url;
-  if (!state.activePair) {
+  if (!state.activePair && el.qrImage) {
     el.qrImage.src = `/api/qr.svg?url=${encodeURIComponent(url)}`;
   }
 }
 
 function showPairingQr(pair) {
   state.activePair = pair;
-  el.qrImage.src = `/api/devices/pair/qr.svg?pair_id=${encodeURIComponent(pair.pair_id)}`;
+  if (el.qrImage) {
+    el.qrImage.src = `/api/devices/pair/qr.svg?pair_id=${encodeURIComponent(pair.pair_id)}`;
+  }
   el.pairConfirmDigits.textContent = pair.confirm_code;
   el.pairConfirmBox.classList.remove("hidden");
   el.showBrowserQrBtn.classList.remove("hidden");
@@ -228,7 +230,7 @@ function resetBrowserQr() {
   el.pairConfirmBox.classList.add("hidden");
   el.showBrowserQrBtn.classList.add("hidden");
   el.connectSubtitle.textContent = "Scan this QR code with your phone browser or native GallerySync app.";
-  if (state.selectedUrl) {
+  if (state.selectedUrl && el.qrImage) {
     el.qrImage.src = `/api/qr.svg?url=${encodeURIComponent(state.selectedUrl)}`;
   }
 }

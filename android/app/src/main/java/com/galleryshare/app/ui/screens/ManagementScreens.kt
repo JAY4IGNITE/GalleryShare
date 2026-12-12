@@ -9,13 +9,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,6 +27,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.galleryshare.app.R
 import com.galleryshare.app.core.discovery.DiscoveryDiagnostics
 import com.galleryshare.app.model.AppSettings
 import com.galleryshare.app.model.ConnectionMode
@@ -36,12 +35,14 @@ import com.galleryshare.app.model.LocalStoredFile
 import com.galleryshare.app.model.PairedDevice
 import com.galleryshare.app.model.ThemePreference
 import com.galleryshare.app.model.TransferRecord
+import com.galleryshare.app.ui.components.CompactTonalPill
 import com.galleryshare.app.ui.components.GroupDivider
 import com.galleryshare.app.ui.components.GroupedContainer
 import com.galleryshare.app.ui.components.NavigationTitle
 import com.galleryshare.app.ui.components.PillButton
 import com.galleryshare.app.ui.components.SegmentedPillRow
 import com.galleryshare.app.ui.components.TonalFileGlyph
+import com.galleryshare.app.ui.components.TonalFilterPill
 import com.galleryshare.app.ui.components.TonalInputField
 import com.galleryshare.app.ui.components.TranslucentCard
 
@@ -63,12 +64,19 @@ fun TransfersScreen(
         if (transfers.isEmpty()) {
             item {
                 TranslucentCard {
-                    Text("No transfers recorded", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "Send or accept files to monitor chunk throughput, ETA, and SHA-256 verification.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        TonalFileGlyph(painter = painterResource(R.drawable.ic_nav_queue))
+                        Text("No transfers recorded", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Send or accept files to monitor chunk throughput, ETA, and SHA-256 verification.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         } else {
@@ -110,7 +118,11 @@ fun FilesScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 NavigationTitle(title = "Files (${files.size})")
-                OutlinedButton(onClick = onRefresh, shape = CircleShape) { Text("Refresh") }
+                CompactTonalPill(
+                    label = "Refresh",
+                    icon = painterResource(R.drawable.ic_action_refresh),
+                    onClick = onRefresh,
+                )
             }
         }
         item {
@@ -118,28 +130,41 @@ fun FilesScreen(
                 value = query,
                 onValueChange = { query = it },
                 placeholder = "Search received files",
+                leadingIcon = painterResource(R.drawable.ic_search),
             )
         }
-        item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(categories) { cat ->
-                    FilterChip(
-                        selected = selectedCategory == cat,
-                        onClick = { selectedCategory = cat },
-                        label = { Text(cat) },
-                    )
+        if (categories.size > 1) {
+            item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(categories) { cat ->
+                        TonalFilterPill(
+                            label = cat,
+                            selected = selectedCategory == cat,
+                            onClick = { selectedCategory = cat },
+                        )
+                    }
                 }
             }
         }
         if (filtered.isEmpty()) {
             item {
                 TranslucentCard {
-                    Text("No matching files", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "Files received from your laptop appear here unmodified.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        TonalFileGlyph(painter = painterResource(R.drawable.ic_nav_files_outline))
+                        Text(
+                            if (files.isEmpty()) "No received files yet" else "No matching files",
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Text(
+                            "Files received from your laptop appear here unmodified.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         } else {
@@ -161,7 +186,7 @@ fun FilesScreen(
                             )
                         }
                         Spacer(Modifier.width(8.dp))
-                        OutlinedButton(onClick = { onPreviewFile(file) }, shape = CircleShape) { Text("Open") }
+                        CompactTonalPill(label = "Open", onClick = { onPreviewFile(file) })
                     }
                 }
             }
@@ -215,13 +240,35 @@ fun DevicesScreen(
             }
         }
 
+        if (pairedDevices.isEmpty()) {
+            item {
+                TranslucentCard {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        TonalFileGlyph(painter = painterResource(R.drawable.ic_nav_devices_outline))
+                        Text("No paired devices", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Scan or paste a pairing QR payload from your laptop to enable direct encrypted transfers.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+
         items(pairedDevices, key = { it.deviceId }) { dev ->
             TranslucentCard(radius = 20.dp, padding = PaddingValues(16.dp)) {
                 Text(dev.displayName, style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "${dev.platform} · ${dev.hostUrl} · TCP ${dev.tcpPort}",
-                    style = MaterialTheme.typography.bodySmall,
+                    "${dev.platform.replaceFirstChar { it.uppercase() }} · ${dev.hostUrl} · TCP ${dev.tcpPort}",
+                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 if (renameTargetId == dev.deviceId) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -231,35 +278,34 @@ fun DevicesScreen(
                             placeholder = "Device name",
                             modifier = Modifier.weight(1f),
                         )
-                        PillButton(
+                        CompactTonalPill(
                             label = "Save",
                             onClick = {
                                 onRenameDevice(dev.deviceId, renameText)
                                 renameTargetId = null
                             },
-                            modifier = Modifier.width(86.dp),
-                            height = 42.dp,
+                            primary = true,
                         )
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PillButton(
+                    CompactTonalPill(
                         label = "Use",
                         onClick = { onSelectDevice(dev) },
-                        modifier = Modifier.width(80.dp),
-                        height = 38.dp,
+                        primary = true,
                     )
-                    OutlinedButton(
+                    CompactTonalPill(
+                        label = "Rename",
                         onClick = {
                             renameTargetId = dev.deviceId
                             renameText = dev.displayName
                         },
-                        shape = CircleShape,
-                    ) { Text("Rename") }
-                    OutlinedButton(
+                    )
+                    CompactTonalPill(
+                        label = "Revoke",
                         onClick = { onRemoveDevice(dev.deviceId) },
-                        shape = CircleShape,
-                    ) { Text("Revoke") }
+                        destructive = true,
+                    )
                 }
             }
         }
@@ -279,7 +325,7 @@ fun SettingsScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 104.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
@@ -388,13 +434,14 @@ fun SettingsScreen(
                 }
                 GroupDivider()
                 Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
-                    OutlinedButton(
+                    PillButton(
+                        label = if (settings.downloadTreeUri.isBlank()) "Select download folder" else "Change SAF download folder",
+                        icon = painterResource(R.drawable.ic_action_folder),
                         onClick = onPickDownloadFolder,
                         modifier = Modifier.fillMaxWidth(),
-                        shape = CircleShape,
-                    ) {
-                        Text(if (settings.downloadTreeUri.isBlank()) "Select download folder" else "Change SAF download folder")
-                    }
+                        primary = false,
+                        height = 44.dp,
+                    )
                 }
             }
         }

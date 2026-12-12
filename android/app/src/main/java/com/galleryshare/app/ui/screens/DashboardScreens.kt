@@ -19,17 +19,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -56,6 +55,7 @@ import com.galleryshare.app.model.PeerDevice
 import com.galleryshare.app.model.PendingUriItem
 import com.galleryshare.app.model.TransferRecord
 import com.galleryshare.app.model.TransferState
+import com.galleryshare.app.ui.components.CompactTonalPill
 import com.galleryshare.app.ui.components.GroupDivider
 import com.galleryshare.app.ui.components.GroupedContainer
 import com.galleryshare.app.ui.components.NavigationTitle
@@ -63,6 +63,7 @@ import com.galleryshare.app.ui.components.PillButton
 import com.galleryshare.app.ui.components.SmoothEase
 import com.galleryshare.app.ui.components.StatusBadge
 import com.galleryshare.app.ui.components.TonalFileGlyph
+import com.galleryshare.app.ui.components.TonalFilterPill
 import com.galleryshare.app.ui.components.TonalInputField
 import com.galleryshare.app.ui.components.TranslucentCard
 
@@ -341,7 +342,7 @@ fun SendScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 104.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
@@ -366,23 +367,23 @@ fun SendScreen(
                 if (nearbyPeers.isNotEmpty() || pairedDevices.isNotEmpty()) {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(nearbyPeers.take(4)) { peer ->
-                            FilterChip(
+                            TonalFilterPill(
+                                label = peer.displayName,
                                 selected = customUrl == peer.httpBaseUrl,
                                 onClick = {
                                     customUrl = peer.httpBaseUrl
                                     onSelectTargetUrl(peer.httpBaseUrl)
                                 },
-                                label = { Text(peer.displayName) },
                             )
                         }
                         items(pairedDevices.take(4)) { dev ->
-                            FilterChip(
+                            TonalFilterPill(
+                                label = dev.displayName,
                                 selected = customUrl == dev.hostUrl,
                                 onClick = {
                                     customUrl = dev.hostUrl
                                     onSelectTargetUrl(dev.hostUrl)
                                 },
-                                label = { Text(dev.displayName) },
                             )
                         }
                     }
@@ -415,13 +416,13 @@ fun SendScreen(
                 )
 
                 if (pendingItems.isNotEmpty()) {
-                    OutlinedButton(
+                    PillButton(
+                        label = "Clear selection",
                         onClick = onClearItems,
                         modifier = Modifier.fillMaxWidth(),
-                        shape = CircleShape,
-                    ) {
-                        Text("Clear selection")
-                    }
+                        primary = false,
+                        height = 44.dp,
+                    )
                 }
             }
         }
@@ -444,7 +445,7 @@ fun SendScreen(
                         )
                     }
                     Spacer(Modifier.width(8.dp))
-                    OutlinedButton(onClick = { onRemoveItem(item) }, shape = CircleShape) { Text("Remove") }
+                    CompactTonalPill(label = "Remove", onClick = { onRemoveItem(item) })
                 }
             }
         }
@@ -461,7 +462,7 @@ fun ReceiveScreen(
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 104.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
@@ -471,7 +472,11 @@ fun ReceiveScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 NavigationTitle(title = "Receive files")
-                OutlinedButton(onClick = onRefresh, shape = CircleShape) { Text("Refresh") }
+                CompactTonalPill(
+                    label = "Refresh",
+                    icon = painterResource(R.drawable.ic_action_refresh),
+                    onClick = onRefresh,
+                )
             }
         }
 
@@ -496,10 +501,11 @@ fun ReceiveScreen(
             item {
                 TranslucentCard {
                     Column(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
+                        TonalFileGlyph(painter = painterResource(R.drawable.ic_action_receive))
                         Text("No incoming files", style = MaterialTheme.typography.titleMedium)
                         Text(
                             "Share files from your laptop dashboard, then tap Refresh.",
@@ -560,7 +566,11 @@ fun NearbyScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 NavigationTitle(title = "Nearby devices")
-                OutlinedButton(onClick = onRefreshDiscovery, shape = CircleShape) { Text("Scan") }
+                CompactTonalPill(
+                    label = "Scan",
+                    icon = painterResource(R.drawable.ic_action_refresh),
+                    onClick = onRefreshDiscovery,
+                )
             }
         }
 
@@ -626,21 +636,29 @@ fun NearbyScreen(
                             modifier = Modifier.weight(1f),
                         ) {
                             TonalFileGlyph(painter = painterResource(R.drawable.ic_nav_devices_outline))
-                            Column {
-                                Text(peer.displayName, fontWeight = FontWeight.SemiBold)
+                            val platformName = peer.platform.ifBlank { "Device" }
+                                .replaceFirstChar { it.uppercase() }
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
-                                    "${peer.platform} · ${peer.host}:${peer.httpPort}",
-                                    style = MaterialTheme.typography.bodySmall,
+                                    peer.displayName,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    "$platformName · ${peer.host}:${peer.httpPort}",
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
                         Spacer(Modifier.width(8.dp))
-                        PillButton(
+                        CompactTonalPill(
                             label = "Connect",
                             onClick = { onSelectPeer(peer) },
-                            modifier = Modifier.width(98.dp),
-                            height = 40.dp,
+                            primary = true,
                         )
                     }
                 }
@@ -714,18 +732,17 @@ fun TransferRowCard(
         if (onPause != null || onResume != null || onCancel != null) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (tr.state == TransferState.ACTIVE && onPause != null) {
-                    OutlinedButton(onClick = onPause, shape = CircleShape) { Text("Pause") }
+                    CompactTonalPill(label = "Pause", onClick = onPause)
                 }
                 if ((tr.state == TransferState.PAUSED || tr.state == TransferState.FAILED) && onResume != null) {
-                    PillButton(
+                    CompactTonalPill(
                         label = "Resume",
                         onClick = onResume,
-                        modifier = Modifier.width(100.dp),
-                        height = 38.dp,
+                        primary = true,
                     )
                 }
                 if (tr.state != TransferState.COMPLETED && tr.state != TransferState.CANCELLED && onCancel != null) {
-                    OutlinedButton(onClick = onCancel, shape = CircleShape) { Text("Cancel") }
+                    CompactTonalPill(label = "Cancel", onClick = onCancel, destructive = true)
                 }
             }
         }
