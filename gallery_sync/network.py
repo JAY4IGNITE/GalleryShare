@@ -237,3 +237,121 @@ class TunnelManager:
         self._proc = None
         self.live_url = self._static_live_url
         self.error = None
+
+
+def detect_connectivity_capabilities(ips: list[dict[str, str]] | None = None) -> dict[str, object]:
+    """Inspect local interfaces for hotspot, Wi-Fi Direct, and USB/ADB availability."""
+    ip_list = ips if ips is not None else get_lan_ipv4_addresses()
+    hotspot_ip: str | None = None
+    usb_tether_ip: str | None = None
+    wifi_ip: str | None = None
+
+    for item in ip_list:
+        ip = item.get("ip", "")
+        alias = item.get("interface", "").lower()
+        # Windows Mobile Hotspot uses 192.168.137.1 on Local Area Connection* adapters.
+        if ip.startswith("192.168.137.") or "local area connection*" in alias or "wi-fi direct" in alias:
+            hotspot_ip = hotspot_ip or ip
+        elif "rndis" in alias or "usb" in alias:
+            usb_tether_ip = usb_tether_ip or ip
+        elif "wi-fi" in alias or "wifi" in alias or "wlan" in alias:
+            wifi_ip = wifi_ip or ip
+
+    adb_connected = False
+    adb_exe = shutil.which("adb")
+    if adb_exe:
+        try:
+            proc = subprocess.run(
+                [adb_exe, "devices"],
+                capture_output=True,
+                text=True,
+                timeout=2,
+                check=False,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+            if proc.returncode == 0:
+                lines = [ln.strip() for ln in proc.stdout.splitlines()[1:] if ln.strip()]
+                adb_connected = any("\tdevice" in ln or ln.endswith("device") for ln in lines)
+        except (OSError, subprocess.SubprocessError):
+            adb_connected = False
+
+    return {
+        "hotspot_active": bool(hotspot_ip),
+        "hotspot_ip": hotspot_ip,
+        "wifi_active": bool(wifi_ip),
+        "wifi_ip": wifi_ip,
+        "usb_tether_ip": usb_tether_ip,
+        "adb_device_connected": adb_connected,
+        "wifi_direct_guidance": (
+            "Android and Windows Wi-Fi Direct require compatible drivers and often do not interoperate across OSes. "
+            "Use Windows Mobile Hotspot or Phone Hotspot for reliable offline transfers."
+        ),
+        "hotspot_guidance": (
+            "Enable Mobile Hotspot on Windows (Settings -> Network & internet -> Mobile hotspot) "
+            "or turn on your Android phone's Portable Hotspot and connect your laptop to it."
+        ),
+    }
+
+
+class ConnectionManager:
+    """Evaluates active network mode and enforces offline-only isolation rules."""
+
+    def __init__(self, tunnel: TunnelManager) -> None:
+        self._tunnel = tunnel
+
+    def evaluate(
+        self,
+        *,
+        mode: str,
+        http_port: int,
+        tcp_port: int,
+        mdns_active: bool,
+        nearby_count: int,
+    ) -> dict[str, object]:
+        ips = get_lan_ipv4_addresses()
+        caps = detect_connectivity_capabilities(ips)
+        tunnel_active = self._tunnel.is_running or bool(self._tunnel.active_url)
+
+        if mode == "offline_direct":
+            if self._tunnel.is_running:
+                self._tunnel.stop()
+            tunnel_active = False
+
+        available_paths: list[str] = []
+        if caps["hotspot_active"]:
+            available_paths.append("hotspot")
+        if caps["wifi_active"] or ips:
+            available_paths.append("local_wifi")
+        if caps["adb_device_connected"] or caps["usb_tether_ip"]:
+            available_paths.append("usb")
+        if mode != "offline_direct" and tunnel_active:
+            available_paths.append("remote_tunnel")
+
+        reachable_urls = [
+            {"url": f"http://{item['ip']}:{http_port}", "interface": item["interface"], "ip": item["ip"]}
+            for item in ips
+        ]
+        if mode != "offline_direct" and self._tunnel.active_url:
+            reachable_urls.insert(
+                0,
+                {
+                    "url": self._tunnel.active_url,
+                    "interface": "Remote Cloudflare Tunnel (HTTPS)",
+                    "ip": "HTTPS",
+                },
+            )
+
+        return {
+            "mode": mode,
+            "internet_required": mode == "remote_tunnel",
+            "offline_locked": mode == "offline_direct",
+            "available_paths": available_paths,
+            "mdns_active": mdns_active,
+            "nearby_count": nearby_count,
+            "tcp_port": tcp_port,
+            "http_port": http_port,
+            "tunnel_active": tunnel_active,
+            "live_url": self._tunnel.active_url if mode != "offline_direct" else None,
+            "reachable_urls": reachable_urls,
+            "capabilities": caps,
+        }

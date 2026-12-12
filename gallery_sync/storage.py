@@ -8,6 +8,8 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
+import time
 from typing import Any, AsyncIterator
 import urllib.parse
 import uuid
@@ -40,6 +42,91 @@ def sanitize_filename(raw_name: str) -> str:
         cleaned = f"{stem}{dot}{ext}" if dot else stem
 
     return cleaned[:200]
+
+
+def sanitize_relative_subdir(raw_path: str | None) -> list[str]:
+    """Sanitize an optional relative folder path into safe directory segments."""
+    if not raw_path:
+        return []
+    decoded = urllib.parse.unquote(raw_path).replace("\\", "/").strip("/")
+    segments: list[str] = []
+    for part in decoded.split("/"):
+        piece = part.strip()
+        if not piece or piece in {".", ".."} or ":" in piece:
+            continue
+        cleaned = INVALID_FILENAME_CHARS_RE.sub("_", piece).rstrip(" .")
+        if not cleaned:
+            continue
+        if cleaned.upper() in WINDOWS_RESERVED_NAMES:
+            cleaned = f"_{cleaned}"
+        segments.append(cleaned[:80])
+    return segments[:12]
+
+
+def resolve_target_directory(
+    base_dir: Path,
+    filename: str,
+    organize_by_category: bool,
+    organize_by_date: bool,
+    mtime_sec: float | None,
+    relative_subdir: str | None = None,
+) -> Path:
+    """Compute and create the safe destination folder inside base_dir."""
+    target = base_dir
+    subdir_parts = sanitize_relative_subdir(relative_subdir)
+    if subdir_parts:
+        for part in subdir_parts:
+            target = target / part
+    else:
+        if organize_by_category:
+            target = target / category_folder_name(filename)
+        if organize_by_date:
+            dt = datetime.fromtimestamp(mtime_sec) if mtime_sec is not None else datetime.now()
+            target = target / f"{dt.year:04d}-{dt.month:02d}"
+    target.mkdir(parents=True, exist_ok=True)
+    resolved_base = base_dir.resolve()
+    resolved_target = target.resolve()
+    if resolved_target != resolved_base and resolved_base not in resolved_target.parents:
+        raise HTTPException(status_code=400, detail="Invalid destination path")
+    return target
+
+
+def get_disk_space_info(path: Path) -> dict[str, int]:
+    """Return total, used, and free bytes for the drive hosting path."""
+    target = path if path.exists() else path.parent
+    usage = shutil.disk_usage(target)
+    return {"total_bytes": usage.total, "used_bytes": usage.used, "free_bytes": usage.free}
+
+
+def ensure_sufficient_disk_space(path: Path, required_bytes: int, reserve_bytes: int = 16 * 1024 * 1024) -> None:
+    """Raise 507 Insufficient Storage if destination lacks space for an incoming transfer."""
+    if required_bytes <= 0:
+        return
+    try:
+        info = get_disk_space_info(path)
+    except OSError:
+        return
+    if info["free_bytes"] < required_bytes + reserve_bytes:
+        raise HTTPException(
+            status_code=507,
+            detail=f"Insufficient disk space: need {required_bytes} bytes, only {info['free_bytes']} bytes free.",
+        )
+
+
+def cleanup_orphaned_temp_files(base_dir: Path, max_age_sec: int = 3600) -> int:
+    """Remove stale .upload_*.tmp files older than max_age_sec."""
+    if not base_dir.exists():
+        return 0
+    cutoff = time.time() - max_age_sec
+    removed = 0
+    for entry in base_dir.rglob(".upload_*.tmp"):
+        try:
+            if entry.is_file() and entry.stat().st_mtime < cutoff:
+                entry.unlink(missing_ok=True)
+                removed += 1
+        except OSError:
+            continue
+    return removed
 
 
 def load_hash_index(index_path: Path) -> dict[str, str]:

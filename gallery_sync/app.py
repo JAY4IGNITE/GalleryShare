@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
-import hashlib
 import hmac
 import io
 import os
@@ -13,25 +12,37 @@ from pathlib import Path
 import secrets
 import subprocess
 import sys
+import threading
 
-from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi import FastAPI, HTTPException, Request, Response, WebSocket
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 import segno
 
+from .api import build_devices_router, build_ecosystem_router, build_transfers_router
 from .config import (
+    APP_VERSION,
     CONFIG_PATH,
     INDEX_PATH,
+    PROTOCOL_VERSION,
     STATIC_DIR,
+    VALID_CHUNK_SIZES_MB,
+    VALID_CONNECTION_MODES,
     AppConfig,
     ConfigUpdateRequest,
     load_config,
     save_config,
 )
-from .network import TunnelManager, find_cloudflared, get_lan_ipv4_addresses, is_local_request
+from .discovery import DeviceRegistry, MdnsDiscoveryService, PairingManager
+from .network import ConnectionManager, TunnelManager, find_cloudflared, get_lan_ipv4_addresses
+from .security import AUTH_COOKIE_NAME, SlidingWindowRateLimiter, TokenManager, is_local_request_with_proxies, sign_pin, verify_auth_cookie
+from .security.authentication import extract_bearer_token
+from .services import ClipboardService
 from .storage import (
     OutboxManager,
     category_folder_name,
+    cleanup_orphaned_temp_files,
+    get_disk_space_info,
     load_hash_index,
     sanitize_filename,
     save_hash_index,
@@ -39,19 +50,8 @@ from .storage import (
     stream_to_temp_file,
     unique_destination_path,
 )
-
-AUTH_COOKIE_NAME = "gallery_auth"
-
-
-def _sign_pin(pin: str, secret: bytes) -> str:
-    return hmac.new(secret, pin.encode("utf-8"), hashlib.sha256).hexdigest()
-
-
-def _verify_auth_cookie(cookie_val: str | None, pin: str, secret: bytes) -> bool:
-    if not cookie_val or not pin:
-        return False
-    expected = _sign_pin(pin, secret)
-    return hmac.compare_digest(cookie_val, expected)
+from .transfer import TransferManager, TransferStatus
+from .transfer.tcp_transport import TcpTransferServer
 
 
 def _parse_positive_float(raw: str | None) -> float | None:
@@ -74,19 +74,45 @@ def _parse_positive_int(raw: str | None) -> int | None:
         return None
 
 
+def _load_or_create_secret(secret_path: Path) -> bytes:
+    """Persist HMAC signing secret so paired device tokens survive app restarts."""
+    if secret_path.exists():
+        try:
+            raw = secret_path.read_bytes()
+            if len(raw) >= 32:
+                return raw[:32]
+        except OSError:
+            pass
+    secret = secrets.token_bytes(32)
+    try:
+        secret_path.parent.mkdir(parents=True, exist_ok=True)
+        secret_path.write_bytes(secret)
+    except OSError:
+        pass
+    return secret
+
+
 def create_app(
     config_path: Path = CONFIG_PATH,
     index_path: Path = INDEX_PATH,
     outbox_dir: Path | None = None,
+    enable_network_discovery: bool | None = None,
 ) -> FastAPI:
     """Create and configure the FastAPI application."""
-    resolved_outbox = outbox_dir or (config_path.parent / "Outbox")
+    base_app_dir = config_path.parent
+    resolved_outbox = outbox_dir or (base_app_dir / "Outbox")
+    transfers_dir = base_app_dir / ".transfers"
+    registry_path = base_app_dir / ".devices.json"
+    clipboard_path = base_app_dir / ".clipboard.json"
+    secret_path = base_app_dir / ".auth_secret"
 
     @asynccontextmanager
     async def lifespan(application: FastAPI):
         cfg = load_config(config_path)
-        Path(cfg.save_dir).mkdir(parents=True, exist_ok=True)
+        save_dir_path = Path(cfg.save_dir).expanduser().resolve()
+        save_dir_path.mkdir(parents=True, exist_ok=True)
         static_live = os.environ.get("GALLERY_LIVE_URL", "").strip() or None
+        auth_secret = _load_or_create_secret(secret_path)
 
         application.state.config = cfg
         application.state.config_path = config_path
@@ -96,34 +122,150 @@ def create_app(
         application.state.hash_index = load_hash_index(index_path)
         application.state.outbox = OutboxManager(resolved_outbox)
         application.state.recent_uploads = []
-        application.state.auth_secret = secrets.token_bytes(32)
+        application.state.auth_secret = auth_secret
+        application.state.token_manager = TokenManager(auth_secret)
+        application.state.rate_limiter = SlidingWindowRateLimiter(max_attempts=15, window_sec=60.0)
+        application.state.device_registry = DeviceRegistry(registry_path)
+        application.state.pairing_manager = PairingManager()
+        application.state.clipboard_service = ClipboardService(clipboard_path)
         application.state.tunnel = TunnelManager(static_live_url=static_live)
+        application.state.connection_manager = ConnectionManager(application.state.tunnel)
+        application.state.transfer_manager = TransferManager(
+            transfers_dir=transfers_dir,
+            get_config=lambda: application.state.config,
+            hash_index=application.state.hash_index,
+            index_path=index_path,
+            index_lock=application.state.upload_lock,
+            recent_uploads=application.state.recent_uploads,
+        )
+        application.state.transfer_manager.cleanup_expired()
+        cleanup_orphaned_temp_files(save_dir_path)
+
+        def verify_tcp_creds(device_id: str, token: str, pin: str) -> tuple[bool, str | None, bool]:
+            cur_cfg: AppConfig = application.state.config
+            if token:
+                verified = application.state.token_manager.verify_token(token, application.state.device_registry)
+                if verified:
+                    rec = application.state.device_registry.get(verified.device_id)
+                    auto_accept = bool(rec and rec.auto_accept)
+                    return True, token, auto_accept
+            if cur_cfg.pin and pin and hmac.compare_digest(pin, cur_cfg.pin):
+                return True, pin, False
+            if not cur_cfg.pin and not token:
+                rec = application.state.device_registry.get(device_id)
+                if rec and rec.revoked:
+                    return False, None, False
+                return True, None, False
+            return False, None, False
+
+        tcp_server = TcpTransferServer(
+            get_config=lambda: application.state.config,
+            transfer_manager=application.state.transfer_manager,
+            verify_credentials=verify_tcp_creds,
+        )
+        application.state.tcp_server = tcp_server
+        tcp_port = await tcp_server.start(port=cfg.tcp_port)
+
+        mdns = MdnsDiscoveryService(cfg.device_id)
+        application.state.mdns = mdns
+        use_mdns = (
+            enable_network_discovery
+            if enable_network_discovery is not None
+            else (not os.environ.get("PYTEST_CURRENT_TEST"))
+        )
+        if use_mdns:
+            ips = [item["ip"] for item in get_lan_ipv4_addresses()]
+            threading.Thread(
+                target=mdns.start,
+                kwargs={
+                    "device_name": cfg.device_name,
+                    "platform": "windows",
+                    "http_port": cfg.port,
+                    "tcp_port": tcp_port,
+                    "ip_addresses": ips,
+                    "protocol_version": PROTOCOL_VERSION,
+                },
+                daemon=True,
+            ).start()
+
         try:
             yield
         finally:
+            mdns.stop()
+            await tcp_server.stop()
             application.state.tunnel.stop()
 
     app = FastAPI(title="Mobile Gallery Sync", lifespan=lifespan)
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
+    def is_local(request: Request) -> bool:
+        cfg: AppConfig = app.state.config
+        return is_local_request_with_proxies(request, cfg.trusted_proxies)
+
     def require_local(request: Request, message: str) -> None:
-        if not is_local_request(request):
+        if not is_local(request):
             raise HTTPException(status_code=403, detail=message)
 
-    def is_request_authenticated(request: Request) -> bool:
+    def authenticate_caller(request: Request) -> tuple[bool, str | None]:
         cfg: AppConfig = app.state.config
-        if not cfg.pin or is_local_request(request):
-            return True
+        if is_local(request):
+            return True, None
+        bearer = extract_bearer_token(request)
+        if bearer:
+            verified = app.state.token_manager.verify_token(bearer, app.state.device_registry)
+            if verified:
+                return True, verified.device_id
+            return False, None
+        if not cfg.pin:
+            return True, None
         provided = request.headers.get("X-Auth-Pin", "")
         if provided and hmac.compare_digest(provided, cfg.pin):
+            return True, None
+        if verify_auth_cookie(request.cookies.get(AUTH_COOKIE_NAME), cfg.pin, app.state.auth_secret):
+            return True, None
+        return False, None
+
+    def ensure_auth(request: Request) -> str | None:
+        ok, dev_id = authenticate_caller(request)
+        if not ok:
+            raise HTTPException(status_code=401, detail="Invalid or missing authentication")
+        return dev_id
+
+    def verify_ws_auth(websocket: WebSocket) -> bool:
+        cfg: AppConfig = app.state.config
+        host = websocket.client.host if websocket.client else ""
+        if host in {"127.0.0.1", "::1", "localhost"} and not any(
+            websocket.headers.get(h) for h in ("cf-connecting-ip", "x-forwarded-for", "forwarded")
+        ):
             return True
-        return _verify_auth_cookie(
-            request.cookies.get(AUTH_COOKIE_NAME), cfg.pin, app.state.auth_secret
+        token = websocket.query_params.get("token", "").strip()
+        if not token:
+            auth_h = websocket.headers.get("Authorization", "")
+            if auth_h.lower().startswith("bearer "):
+                token = auth_h[7:].strip()
+        if token and app.state.token_manager.verify_token(token, app.state.device_registry):
+            return True
+        if not cfg.pin:
+            return True
+        pin_q = websocket.query_params.get("pin", "")
+        if pin_q and hmac.compare_digest(pin_q, cfg.pin):
+            return True
+        return verify_auth_cookie(
+            websocket.cookies.get(AUTH_COOKIE_NAME), cfg.pin, app.state.auth_secret
         )
 
-    def ensure_pin(request: Request) -> None:
-        if not is_request_authenticated(request):
-            raise HTTPException(status_code=401, detail="Invalid or missing PIN")
+    app.include_router(
+        build_transfers_router(
+            ensure_auth=ensure_auth,
+            require_local=require_local,
+            is_local=is_local,
+            verify_ws_auth=verify_ws_auth,
+        )
+    )
+    app.include_router(build_devices_router(ensure_auth=ensure_auth, require_local=require_local))
+    app.include_router(
+        build_ecosystem_router(ensure_auth=ensure_auth, require_local=require_local, is_local=is_local)
+    )
 
     @app.get("/", response_class=HTMLResponse)
     async def index() -> FileResponse:
@@ -165,19 +307,30 @@ def create_app(
             {"url": f"http://{item['ip']}:{cfg.port}", "interface": item["interface"], "ip": item["ip"]}
             for item in ips
         ]
-        live_url = tunnel.active_url
+        live_url = tunnel.active_url if cfg.connection_mode != "offline_direct" else None
         if live_url:
             urls.insert(0, {"url": live_url, "interface": "Live Internet Tunnel (HTTPS)", "ip": "HTTPS"})
         primary_url = urls[0]["url"] if urls else f"http://127.0.0.1:{cfg.port}"
         stats = scan_folder_stats(save_dir)
-        authenticated = is_request_authenticated(request)
+        authenticated, _ = authenticate_caller(request)
         all_outbox = app.state.outbox.list_files()
+        pending_approvals = [
+            t for t in app.state.transfer_manager.list_transfers()
+            if t["status"] == TransferStatus.PENDING_APPROVAL
+        ]
 
         return JSONResponse(
             {
-                "is_local": is_local_request(request),
+                "is_local": is_local(request),
                 "pin_required": bool(cfg.pin),
                 "authenticated": authenticated,
+                "device_id": cfg.device_id,
+                "device_name": cfg.device_name,
+                "app_version": APP_VERSION,
+                "protocol_version": PROTOCOL_VERSION,
+                "connection_mode": cfg.connection_mode,
+                "chunk_size_mb": cfg.chunk_size_mb,
+                "tcp_port": app.state.tcp_server.bound_port or cfg.tcp_port,
                 "save_dir": str(save_dir),
                 "organize_by_category": cfg.organize_by_category,
                 "organize_by_date": cfg.organize_by_date,
@@ -190,6 +343,11 @@ def create_app(
                 "tunnel_running": tunnel.is_running,
                 "tunnel_error": tunnel.error,
                 "cloudflared_installed": bool(find_cloudflared()),
+                "mdns_active": app.state.mdns.active,
+                "nearby_count": len(app.state.mdns.list_nearby()),
+                "trusted_count": sum(1 for d in app.state.device_registry.list_devices() if d["trusted"]),
+                "pending_approvals": pending_approvals,
+                "disk": get_disk_space_info(save_dir),
                 "file_count": stats["file_count"],
                 "total_bytes": stats["total_bytes"],
                 "recent_files": stats["recent_files"],
@@ -202,17 +360,24 @@ def create_app(
     @app.post("/api/auth")
     async def authenticate_pin(request: Request) -> JSONResponse:
         cfg: AppConfig = app.state.config
-        if not cfg.pin or is_local_request(request):
+        if not cfg.pin or is_local(request):
             return JSONResponse({"authenticated": True})
+
+        client_ip = request.client.host if request.client else "unknown"
+        rate_key = f"auth:{client_ip}"
+        limiter: SlidingWindowRateLimiter = app.state.rate_limiter
+        limiter.check(rate_key)
 
         provided = request.headers.get("X-Auth-Pin", "")
         if not provided or not hmac.compare_digest(provided, cfg.pin):
+            limiter.record_failure(rate_key)
             raise HTTPException(status_code=401, detail="Invalid or missing PIN")
 
+        limiter.reset(rate_key)
         response = JSONResponse({"authenticated": True})
         response.set_cookie(
             key=AUTH_COOKIE_NAME,
-            value=_sign_pin(cfg.pin, app.state.auth_secret),
+            value=sign_pin(cfg.pin, app.state.auth_secret),
             httponly=True,
             samesite="lax",
             path="/",
@@ -221,7 +386,7 @@ def create_app(
 
     @app.get("/api/outbox")
     async def list_outbox(request: Request) -> JSONResponse:
-        ensure_pin(request)
+        ensure_auth(request)
         return JSONResponse({"files": app.state.outbox.list_files()})
 
     @app.post("/api/outbox")
@@ -249,7 +414,7 @@ def create_app(
 
     @app.get("/api/outbox/{file_id}/download")
     async def download_from_outbox(file_id: str, request: Request) -> FileResponse:
-        ensure_pin(request)
+        ensure_auth(request)
         found = app.state.outbox.get_file_path(file_id)
         if not found:
             raise HTTPException(status_code=404, detail="Shared file not found")
@@ -302,6 +467,11 @@ def create_app(
     async def start_tunnel(request: Request) -> JSONResponse:
         require_local(request, "Tunnel control is only allowed from the laptop.")
         cfg: AppConfig = app.state.config
+        if cfg.connection_mode == "offline_direct":
+            raise HTTPException(
+                status_code=400,
+                detail="Cannot start Cloudflare Tunnel while Offline Direct mode is active. Switch to Local or Remote mode first.",
+            )
         if not cfg.pin:
             raise HTTPException(
                 status_code=400,
@@ -344,6 +514,18 @@ def create_app(
         cfg.pin = new_pin
         cfg.max_batch_files = payload.max_batch_files
         cfg.max_file_size_mb = payload.max_file_size_mb
+        if payload.device_name is not None and payload.device_name.strip():
+            cfg.device_name = payload.device_name.strip()
+        if payload.connection_mode is not None and payload.connection_mode in VALID_CONNECTION_MODES:
+            cfg.connection_mode = payload.connection_mode
+            if cfg.connection_mode == "offline_direct" and app.state.tunnel.is_running:
+                app.state.tunnel.stop()
+        if payload.chunk_size_mb is not None and payload.chunk_size_mb in VALID_CHUNK_SIZES_MB:
+            cfg.chunk_size_mb = payload.chunk_size_mb
+        if payload.auto_accept_trusted is not None:
+            cfg.auto_accept_trusted = payload.auto_accept_trusted
+        if payload.trusted_proxies is not None:
+            cfg.trusted_proxies = [p.strip() for p in payload.trusted_proxies if p.strip()]
         save_config(cfg, app.state.config_path)
 
         return JSONResponse(
@@ -355,6 +537,9 @@ def create_app(
                 "pin_required": bool(cfg.pin),
                 "max_batch_files": cfg.max_batch_files,
                 "max_file_size_mb": cfg.max_file_size_mb,
+                "device_name": cfg.device_name,
+                "connection_mode": cfg.connection_mode,
+                "chunk_size_mb": cfg.chunk_size_mb,
             }
         )
 
@@ -376,7 +561,7 @@ def create_app(
 
     @app.post("/api/upload")
     async def upload_file(request: Request) -> JSONResponse:
-        ensure_pin(request)
+        ensure_auth(request)
 
         cfg: AppConfig = app.state.config
         base_dir = Path(cfg.save_dir).expanduser().resolve()

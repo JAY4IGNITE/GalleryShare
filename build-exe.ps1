@@ -20,6 +20,16 @@ try {
         --workpath $WorkDir `
         --specpath $WorkDir `
         --add-data "$StaticDir;static" `
+        --hidden-import "zeroconf" `
+        --hidden-import "zeroconf._utils.ipaddress" `
+        --hidden-import "zeroconf._handlers.answers" `
+        --hidden-import "ifaddr" `
+        --hidden-import "cryptography" `
+        --hidden-import "cryptography.hazmat.primitives.ciphers.aead" `
+        --hidden-import "websockets" `
+        --hidden-import "uvicorn.protocols.websockets.auto" `
+        --hidden-import "uvicorn.loops.auto" `
+        --hidden-import "uvicorn.lifespan.on" `
         desktop_app.py
 
     if ($LASTEXITCODE -ne 0) {
