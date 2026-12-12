@@ -1,137 +1,114 @@
 package com.galleryshare.app.ui.theme
 
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.galleryshare.app.model.ThemePreference
 
-data class AppPalette(
-    val isDark: Boolean,
-    val canvas: Color,
-    val surfaceElevated: Color,
-    val surfaceRecessed: Color,
-    val heroStart: Color,
-    val heroEnd: Color,
-    val ctaStart: Color,
-    val ctaEnd: Color,
-    val specular: Color,
-    val hairline: Color,
-    val hairlineStrong: Color,
-    val accentSoft: Color,
-    val accentText: Color,
-    val positive: Color,
-    val positiveBg: Color,
-    val warning: Color,
-    val warningBg: Color,
-)
-
-private val LightPalette = AppPalette(
-    isDark = false,
-    canvas = Color(0xFFF5F7FB),
-    surfaceElevated = Color(0xFFFFFFFF),
-    surfaceRecessed = Color(0xFFECEFF6),
-    heroStart = Color(0xFFFFFFFF),
-    heroEnd = Color(0xFFEDF2FF),
-    ctaStart = Color(0xFF2563EB),
-    ctaEnd = Color(0xFF4338CA),
-    specular = Color(0xFFFFFFFF),
-    hairline = Color(0x140F172A),
-    hairlineStrong = Color(0x280F172A),
-    accentSoft = Color(0x1C2563EB),
-    accentText = Color(0xFF1D4ED8),
-    positive = Color(0xFF059669),
-    positiveBg = Color(0x1A059669),
-    warning = Color(0xFFD97706),
-    warningBg = Color(0x1AD97706),
-)
-
-private val DarkPalette = AppPalette(
-    isDark = true,
-    canvas = Color(0xFF080A0F),
-    surfaceElevated = Color(0xFF111520),
-    surfaceRecessed = Color(0xFF181E2D),
-    heroStart = Color(0xFF17223B),
-    heroEnd = Color(0xFF111520),
-    ctaStart = Color(0xFF3B82F6),
-    ctaEnd = Color(0xFF4F46E5),
-    specular = Color(0x2E93C5FD),
-    hairline = Color(0x1CE2E8F0),
-    hairlineStrong = Color(0x30E2E8F0),
-    accentSoft = Color(0x283B82F6),
-    accentText = Color(0xFF60A5FA),
-    positive = Color(0xFF10B981),
-    positiveBg = Color(0x2410B981),
-    warning = Color(0xFFF59E0B),
-    warningBg = Color(0x24F59E0B),
-)
-
-val LocalAppPalette = staticCompositionLocalOf { DarkPalette }
-
-private val LightColors = lightColorScheme(
-    primary = Color(0xFF2563EB),
+// Warm Coral-Rose seed fallback palette when dynamic system color is unavailable.
+private val FallbackLightColors = lightColorScheme(
+    primary = Color(0xFFD93F50),
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFDBEAFE),
-    onPrimaryContainer = Color(0xFF1E3A8A),
-    secondary = Color(0xFF4338CA),
+    primaryContainer = Color(0xFFFFDAD9),
+    onPrimaryContainer = Color(0xFF41000B),
+    secondary = Color(0xFF775658),
     onSecondary = Color(0xFFFFFFFF),
-    background = Color(0xFFF5F7FB),
-    onBackground = Color(0xFF0F172A),
-    surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF0F172A),
-    surfaceVariant = Color(0xFFECEFF6),
-    onSurfaceVariant = Color(0xFF475569),
-    outline = Color(0xFFCBD5E1),
-    error = Color(0xFFDC2626),
+    secondaryContainer = Color(0xFFFFDAD9),
+    onSecondaryContainer = Color(0xFF2C1517),
+    background = Color(0xFFFAFAFA),
+    onBackground = Color(0xFF1A1A1C),
+    surface = Color(0xFFFAFAFA),
+    onSurface = Color(0xFF1A1A1C),
+    surfaceVariant = Color(0xFFE7E0E0),
+    onSurfaceVariant = Color(0xFF534344),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF5F3F3),
+    surfaceContainer = Color(0xFFEFECEC),
+    surfaceContainerHigh = Color(0xFFE9E6E6),
+    surfaceContainerHighest = Color(0xFFE3E0E0),
+    outline = Color(0xFF857374),
+    outlineVariant = Color(0xFFD8C2C2),
+    error = Color(0xFFBA1A1A),
 )
 
-private val DarkColors = darkColorScheme(
-    primary = Color(0xFF3B82F6),
+private val FallbackDarkColors = darkColorScheme(
+    primary = Color(0xFFED5564),
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFF1E3A8A),
-    onPrimaryContainer = Color(0xFFDBEAFE),
-    secondary = Color(0xFF6366F1),
-    onSecondary = Color(0xFFFFFFFF),
-    background = Color(0xFF080A0F),
-    onBackground = Color(0xFFF8FAFC),
-    surface = Color(0xFF111520),
-    onSurface = Color(0xFFF8FAFC),
-    surfaceVariant = Color(0xFF181E2D),
-    onSurfaceVariant = Color(0xFF94A3B8),
-    outline = Color(0xFF283247),
-    error = Color(0xFFF87171),
+    primaryContainer = Color(0xFF781E2B),
+    onPrimaryContainer = Color(0xFFFFDAD9),
+    secondary = Color(0xFFE6BDBF),
+    onSecondary = Color(0xFF44292B),
+    secondaryContainer = Color(0xFF5D3F41),
+    onSecondaryContainer = Color(0xFFFFDAD9),
+    background = Color.Black,
+    onBackground = Color(0xFFF4F0F0),
+    surface = Color.Black,
+    onSurface = Color(0xFFF4F0F0),
+    surfaceVariant = Color(0xFF2E2A2B),
+    onSurfaceVariant = Color(0xFFD0C4C5),
+    surfaceContainerLowest = Color.Black,
+    surfaceContainerLow = Color(0xFF0C0C0C),
+    surfaceContainer = Color(0xFF141414),
+    surfaceContainerHigh = Color(0xFF1B1B1B),
+    surfaceContainerHighest = Color(0xFF222222),
+    outline = Color(0xFF9F8C8D),
+    outlineVariant = Color(0xFF493D3E),
+    error = Color(0xFFFFB4AB),
+)
+
+private fun ColorScheme.withPureBlack(): ColorScheme = copy(
+    background = Color.Black,
+    surface = Color.Black,
+    surfaceContainerLowest = Color.Black,
+    surfaceContainerLow = Color(0xFF0C0C0C),
+    surfaceContainer = Color(0xFF141414),
+    surfaceContainerHigh = Color(0xFF1B1B1B),
+    surfaceContainerHighest = Color(0xFF222222),
 )
 
 private val AppTypography = Typography(
+    headlineMedium = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Bold,
+        fontSize = 26.sp,
+        lineHeight = 32.sp,
+        letterSpacing = (-0.5).sp,
+    ),
     headlineSmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Bold,
-        fontSize = 24.sp,
-        lineHeight = 30.sp,
-        letterSpacing = (-0.6).sp,
+        fontSize = 22.sp,
+        lineHeight = 28.sp,
+        letterSpacing = (-0.3).sp,
     ),
     titleLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
         fontSize = 19.sp,
         lineHeight = 25.sp,
-        letterSpacing = (-0.35).sp,
+        letterSpacing = (-0.2).sp,
     ),
     titleMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 15.5.sp,
-        lineHeight = 21.sp,
-        letterSpacing = (-0.2).sp,
+        fontSize = 16.sp,
+        lineHeight = 22.sp,
     ),
     bodyMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
@@ -147,18 +124,24 @@ private val AppTypography = Typography(
     ),
     labelMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 11.5.sp,
+        fontWeight = FontWeight.Medium,
+        fontSize = 12.sp,
         lineHeight = 16.sp,
-        letterSpacing = 0.2.sp,
     ),
     labelSmall = TextStyle(
-        fontFamily = FontFamily.Monospace,
+        fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Medium,
-        fontSize = 10.5.sp,
+        fontSize = 11.sp,
         lineHeight = 14.sp,
-        letterSpacing = 0.8.sp,
     ),
+)
+
+private val AppShapes = Shapes(
+    extraSmall = RoundedCornerShape(12.dp),
+    small = RoundedCornerShape(16.dp),
+    medium = RoundedCornerShape(20.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(28.dp),
 )
 
 @Composable
@@ -171,12 +154,21 @@ fun GalleryShareTheme(
         ThemePreference.LIGHT -> false
         ThemePreference.DARK -> true
     }
-    val palette = if (dark) DarkPalette else LightPalette
-    CompositionLocalProvider(LocalAppPalette provides palette) {
-        MaterialTheme(
-            colorScheme = if (dark) DarkColors else LightColors,
-            typography = AppTypography,
-            content = content,
-        )
+    val context = LocalContext.current
+    val baseScheme = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    } else {
+        if (dark) FallbackDarkColors else FallbackLightColors
     }
+    val finalScheme = if (dark) baseScheme.withPureBlack() else baseScheme.copy(
+        background = Color(0xFFFAFAFA),
+        surface = Color(0xFFFAFAFA),
+    )
+
+    MaterialTheme(
+        colorScheme = finalScheme,
+        typography = AppTypography,
+        shapes = AppShapes,
+        content = content,
+    )
 }

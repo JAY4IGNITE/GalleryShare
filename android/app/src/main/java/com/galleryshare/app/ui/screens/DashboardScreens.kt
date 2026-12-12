@@ -6,9 +6,8 @@ import android.content.Context
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -26,12 +25,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.VideoFile
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -48,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -62,17 +66,15 @@ import com.galleryshare.app.model.PeerDevice
 import com.galleryshare.app.model.PendingUriItem
 import com.galleryshare.app.model.TransferRecord
 import com.galleryshare.app.model.TransferState
-import com.galleryshare.app.ui.components.ActionPillButton
-import com.galleryshare.app.ui.components.FileTypeChip
-import com.galleryshare.app.ui.components.HeroBezelCard
-import com.galleryshare.app.ui.components.MetricTile
-import com.galleryshare.app.ui.components.RecessedField
-import com.galleryshare.app.ui.components.SectionOverline
-import com.galleryshare.app.ui.components.StaggeredEntrance
-import com.galleryshare.app.ui.components.StatusPill
-import com.galleryshare.app.ui.components.StudioEase
-import com.galleryshare.app.ui.components.SurfacePanel
-import com.galleryshare.app.ui.theme.LocalAppPalette
+import com.galleryshare.app.ui.components.GroupDivider
+import com.galleryshare.app.ui.components.GroupedContainer
+import com.galleryshare.app.ui.components.NavigationTitle
+import com.galleryshare.app.ui.components.PillButton
+import com.galleryshare.app.ui.components.SmoothEase
+import com.galleryshare.app.ui.components.StatusBadge
+import com.galleryshare.app.ui.components.TonalFileGlyph
+import com.galleryshare.app.ui.components.TonalInputField
+import com.galleryshare.app.ui.components.TranslucentCard
 
 fun formatByteCount(bytes: Long): String {
     if (bytes <= 0L) return "0 B"
@@ -84,6 +86,16 @@ fun formatByteCount(bytes: Long): String {
         idx++
     }
     return if (idx == 0) "${value.toLong()} B" else "%.1f %s".format(value, units[idx])
+}
+
+fun fileIconFor(filename: String): ImageVector {
+    val ext = filename.substringAfterLast('.', "").lowercase()
+    return when (ext) {
+        "pdf" -> Icons.Rounded.PictureAsPdf
+        "jpg", "jpeg", "png", "heic", "webp", "gif", "dng", "raw" -> Icons.Rounded.Image
+        "mp4", "mov", "mkv", "avi", "webm" -> Icons.Rounded.VideoFile
+        else -> Icons.AutoMirrored.Rounded.InsertDriveFile
+    }
 }
 
 @Composable
@@ -100,7 +112,6 @@ fun HomeScreen(
     onRefreshConnection: () -> Unit,
     onSendClipboard: (String) -> Unit,
 ) {
-    val palette = LocalAppPalette.current
     val context = LocalContext.current
     var clipInput by remember { mutableStateOf("") }
     val activeCount = transfers.count { it.state == TransferState.ACTIVE || it.state == TransferState.VERIFYING }
@@ -112,184 +123,197 @@ fun HomeScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
-            StaggeredEntrance(index = 0) {
-                HeroBezelCard(highlighted = connected) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.Top,
+            TranslucentCard {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = settings.deviceName,
+                            style = MaterialTheme.typography.headlineMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = if (settings.serverUrl.isNotBlank()) {
+                                "${if (connected) "Connected to" else "Saved target"} ${settings.serverUrl}"
+                            } else {
+                                "Select a target on Nearby or Settings"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    IconButton(
+                        onClick = onRefreshConnection,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)),
                     ) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            SectionOverline(text = if (connected) "Direct Link Active" else "Local Node Ready")
+                        Icon(
+                            Icons.Rounded.Refresh,
+                            contentDescription = "Refresh status",
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    PillButton(
+                        label = "Send files",
+                        icon = Icons.Rounded.ArrowUpward,
+                        onClick = onNavigateSend,
+                        modifier = Modifier.weight(1f),
+                        primary = true,
+                    )
+                    PillButton(
+                        label = "Receive",
+                        icon = Icons.Rounded.ArrowDownward,
+                        onClick = onNavigateReceive,
+                        modifier = Modifier.weight(1f),
+                        primary = false,
+                    )
+                }
+            }
+        }
+
+        // Clean iOS-style grouped stats list matching Echo Music PreferenceGroup layout
+        item {
+            GroupedContainer {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onNavigateNearby() }
+                        .padding(horizontal = 18.dp, vertical = 15.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column {
+                        Text("Nearby devices", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                        Text(
+                            if (nearbyPeers.isEmpty()) "Listening over Wi-Fi & Hotspot" else "${nearbyPeers.size} peer(s) ready",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "${nearbyPeers.size}",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Icon(
+                            Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+
+                GroupDivider()
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Active transfers", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                    Text(
+                        "$activeCount / ${transfers.size}",
+                        style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
+                GroupDivider()
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Local vault", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                    Text(
+                        "${localFiles.size} files · ${formatByteCount(totalStoredBytes)}",
+                        style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+
+        item {
+            TranslucentCard {
+                Text("Clipboard", style = MaterialTheme.typography.titleMedium)
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    TonalInputField(
+                        value = clipInput,
+                        onValueChange = { clipInput = it },
+                        placeholder = "Share a URL or text snippet",
+                        modifier = Modifier.weight(1f),
+                    )
+                    PillButton(
+                        label = "Send",
+                        onClick = {
+                            onSendClipboard(clipInput)
+                            clipInput = ""
+                        },
+                        enabled = clipInput.isNotBlank(),
+                        modifier = Modifier.width(82.dp),
+                        height = 46.dp,
+                    )
+                }
+
+                clipboard.take(3).forEach { entry ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f))
+                            .padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = settings.deviceName,
-                                style = MaterialTheme.typography.headlineSmall,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                                text = entry.sourceDeviceName,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
                             )
                             Text(
-                                text = settings.serverUrl.ifBlank { "No target selected — tap Nearby or enter host URL" },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                text = entry.text,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.bodySmall,
                             )
                         }
-
                         IconButton(
-                            onClick = onRefreshConnection,
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(palette.surfaceRecessed)
-                                .border(0.75.dp, palette.hairline, CircleShape),
+                            onClick = {
+                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                cm.setPrimaryClip(ClipData.newPlainText("GallerySync", entry.text))
+                            },
                         ) {
                             Icon(
-                                Icons.Rounded.Refresh,
-                                contentDescription = "Refresh status",
-                                modifier = Modifier.size(17.dp),
+                                Icons.Rounded.ContentCopy,
+                                contentDescription = "Copy text",
+                                modifier = Modifier.size(18.dp),
                             )
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        MetricTile(
-                            label = "Active / Queue",
-                            value = "$activeCount / ${transfers.size}",
-                            modifier = Modifier.weight(1f),
-                        )
-                        MetricTile(
-                            label = "Vault Stored",
-                            value = "${localFiles.size} · ${formatByteCount(totalStoredBytes)}",
-                            modifier = Modifier.weight(1.25f),
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        ActionPillButton(
-                            label = "Send Files",
-                            icon = Icons.Rounded.ArrowUpward,
-                            onClick = onNavigateSend,
-                            modifier = Modifier.weight(1.1f),
-                            primary = true,
-                        )
-                        ActionPillButton(
-                            label = "Receive",
-                            icon = Icons.Rounded.ArrowDownward,
-                            onClick = onNavigateReceive,
-                            modifier = Modifier.weight(1f),
-                            primary = false,
-                        )
-                    }
-                }
-            }
-        }
-
-        item {
-            StaggeredEntrance(index = 1) {
-                SurfacePanel {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            SectionOverline(text = "Discovery · mDNS / Hotspot")
-                            Text(
-                                text = if (nearbyPeers.isEmpty()) "Listening on local network" else "${nearbyPeers.size} peer device(s) found",
-                                style = MaterialTheme.typography.titleMedium,
-                            )
-                            Text(
-                                text = "Bit-exact binary streams · SHA-256 verified",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Spacer(Modifier.width(10.dp))
-                        OutlinedButton(onClick = onNavigateNearby, shape = CircleShape) {
-                            Text("Nearby (${nearbyPeers.size})")
-                        }
-                    }
-                }
-            }
-        }
-
-        item {
-            StaggeredEntrance(index = 2) {
-                SurfacePanel {
-                    SectionOverline(text = "Manual Clipboard")
-                    Text("Share snippets & links", style = MaterialTheme.typography.titleMedium)
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        RecessedField(
-                            value = clipInput,
-                            onValueChange = { clipInput = it },
-                            placeholder = "Paste URL or snippet",
-                            modifier = Modifier.weight(1f),
-                        )
-                        ActionPillButton(
-                            label = "Push",
-                            onClick = {
-                                onSendClipboard(clipInput)
-                                clipInput = ""
-                            },
-                            enabled = clipInput.isNotBlank(),
-                            modifier = Modifier.width(84.dp),
-                            height = 44.dp,
-                        )
-                    }
-
-                    clipboard.take(3).forEach { entry ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(palette.surfaceRecessed)
-                                .border(0.5.dp, palette.hairline, RoundedCornerShape(12.dp))
-                                .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = entry.sourceDeviceName,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                                Text(
-                                    text = entry.text,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
-                            }
-                            IconButton(
-                                onClick = {
-                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                    cm.setPrimaryClip(ClipData.newPlainText("GallerySync", entry.text))
-                                },
-                            ) {
-                                Icon(
-                                    Icons.Rounded.ContentCopy,
-                                    contentDescription = "Copy text",
-                                    modifier = Modifier.size(17.dp),
-                                )
-                            }
                         }
                     }
                 }
@@ -298,18 +322,7 @@ fun HomeScreen(
 
         if (transfers.isNotEmpty()) {
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    SectionOverline(text = "Recent Transfers")
-                    Text(
-                        "${transfers.size} total",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                NavigationTitle(title = "Recent transfers")
             }
             items(transfers.take(5), key = { it.localId }) { tr ->
                 TransferRowCard(tr)
@@ -340,103 +353,98 @@ fun SendScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
-            StaggeredEntrance(index = 0) {
-                HeroBezelCard(highlighted = pendingItems.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        SectionOverline(text = "Lossless Binary · ${chunkSizeMb} MB Chunks")
-                        Text("Send Original Files", style = MaterialTheme.typography.headlineSmall)
-                        Text(
-                            "Transfers byte-for-byte with SHA-256 verification and automatic duplicate skipping.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+            NavigationTitle(
+                title = "Send files",
+                subtitle = "Original quality · $chunkSizeMb MB chunks · SHA-256 verified",
+            )
+        }
 
-                    RecessedField(
-                        value = customUrl,
-                        onValueChange = {
-                            customUrl = it
-                            onSelectTargetUrl(it)
-                        },
-                        label = "Destination URL",
-                        placeholder = "http://192.168.100.10:8765",
-                    )
+        item {
+            TranslucentCard {
+                TonalInputField(
+                    value = customUrl,
+                    onValueChange = {
+                        customUrl = it
+                        onSelectTargetUrl(it)
+                    },
+                    label = "Destination URL",
+                    placeholder = "http://192.168.100.10:8765",
+                )
 
-                    if (nearbyPeers.isNotEmpty() || pairedDevices.isNotEmpty()) {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(nearbyPeers.take(4)) { peer ->
-                                FilterChip(
-                                    selected = customUrl == peer.httpBaseUrl,
-                                    onClick = {
-                                        customUrl = peer.httpBaseUrl
-                                        onSelectTargetUrl(peer.httpBaseUrl)
-                                    },
-                                    label = { Text("${peer.displayName} · ${peer.connectionMethod}") },
-                                )
-                            }
-                            items(pairedDevices.take(4)) { dev ->
-                                FilterChip(
-                                    selected = customUrl == dev.hostUrl,
-                                    onClick = {
-                                        customUrl = dev.hostUrl
-                                        onSelectTargetUrl(dev.hostUrl)
-                                    },
-                                    label = { Text(dev.displayName) },
-                                )
-                            }
+                if (nearbyPeers.isNotEmpty() || pairedDevices.isNotEmpty()) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(nearbyPeers.take(4)) { peer ->
+                            FilterChip(
+                                selected = customUrl == peer.httpBaseUrl,
+                                onClick = {
+                                    customUrl = peer.httpBaseUrl
+                                    onSelectTargetUrl(peer.httpBaseUrl)
+                                },
+                                label = { Text(peer.displayName) },
+                            )
+                        }
+                        items(pairedDevices.take(4)) { dev ->
+                            FilterChip(
+                                selected = customUrl == dev.hostUrl,
+                                onClick = {
+                                    customUrl = dev.hostUrl
+                                    onSelectTargetUrl(dev.hostUrl)
+                                },
+                                label = { Text(dev.displayName) },
+                            )
                         }
                     }
+                }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                        ActionPillButton(
-                            label = "Files",
-                            icon = Icons.AutoMirrored.Rounded.InsertDriveFile,
-                            onClick = onPickFiles,
-                            modifier = Modifier.weight(1f),
-                            primary = false,
-                        )
-                        ActionPillButton(
-                            label = "Folder",
-                            icon = Icons.Rounded.FolderOpen,
-                            onClick = onPickFolder,
-                            modifier = Modifier.weight(1f),
-                            primary = false,
-                        )
-                    }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    PillButton(
+                        label = "Pick files",
+                        icon = Icons.AutoMirrored.Rounded.InsertDriveFile,
+                        onClick = onPickFiles,
+                        modifier = Modifier.weight(1f),
+                        primary = false,
+                    )
+                    PillButton(
+                        label = "Pick folder",
+                        icon = Icons.Rounded.FolderOpen,
+                        onClick = onPickFolder,
+                        modifier = Modifier.weight(1f),
+                        primary = false,
+                    )
+                }
 
-                    ActionPillButton(
-                        label = "Send ${pendingItems.size} File(s) Losslessly",
-                        icon = Icons.Rounded.ArrowUpward,
-                        onClick = onStartSend,
-                        enabled = pendingItems.isNotEmpty() && customUrl.isNotBlank(),
+                PillButton(
+                    label = "Send ${pendingItems.size} file(s)",
+                    icon = Icons.Rounded.ArrowUpward,
+                    onClick = onStartSend,
+                    enabled = pendingItems.isNotEmpty() && customUrl.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth(),
+                    primary = true,
+                )
+
+                if (pendingItems.isNotEmpty()) {
+                    OutlinedButton(
+                        onClick = onClearItems,
                         modifier = Modifier.fillMaxWidth(),
-                        primary = true,
-                    )
-
-                    if (pendingItems.isNotEmpty()) {
-                        OutlinedButton(
-                            onClick = onClearItems,
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = CircleShape,
-                        ) {
-                            Text("Clear Selection")
-                        }
+                        shape = CircleShape,
+                    ) {
+                        Text("Clear selection")
                     }
                 }
             }
         }
 
         items(pendingItems, key = { it.uri.toString() }) { item ->
-            SurfacePanel(radius = 16.dp, padding = PaddingValues(14.dp)) {
+            TranslucentCard(radius = 20.dp, padding = PaddingValues(14.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    FileTypeChip(extOrCategory = item.filename)
+                    TonalFileGlyph(icon = fileIconFor(item.filename))
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(item.filename, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(item.filename, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(
                             "${formatByteCount(item.sizeBytes)} · ${item.relativeSubdir.ifBlank { item.mimeType }}",
                             style = MaterialTheme.typography.bodySmall,
@@ -465,78 +473,73 @@ fun ReceiveScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
-            StaggeredEntrance(index = 0) {
-                SurfacePanel {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            SectionOverline(text = "Incoming Outbox")
-                            Text("Receive Files", style = MaterialTheme.typography.headlineSmall)
-                        }
-                        OutlinedButton(onClick = onRefresh, shape = CircleShape) { Text("Refresh") }
-                    }
-                    Text(
-                        if (downloadTreeUri.isBlank()) "Destination: Downloads/GallerySync (or pick a custom SAF folder)"
-                        else "Destination: Custom SAF folder configured",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    ActionPillButton(
-                        label = "Choose Receive Folder",
-                        icon = Icons.Rounded.FolderOpen,
-                        onClick = onChooseFolder,
-                        modifier = Modifier.fillMaxWidth(),
-                        primary = false,
-                    )
-                }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                NavigationTitle(title = "Receive files")
+                OutlinedButton(onClick = onRefresh, shape = CircleShape) { Text("Refresh") }
+            }
+        }
+
+        item {
+            TranslucentCard {
+                Text(
+                    if (downloadTreeUri.isBlank()) "Saving to Downloads/GallerySync"
+                    else "Saving to custom selected folder",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                PillButton(
+                    label = "Choose receive folder",
+                    icon = Icons.Rounded.FolderOpen,
+                    onClick = onChooseFolder,
+                    modifier = Modifier.fillMaxWidth(),
+                    primary = false,
+                )
             }
         }
 
         if (inboxFiles.isEmpty()) {
             item {
-                StaggeredEntrance(index = 1) {
-                    SurfacePanel {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Text("Inbox clear", style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                "Drop files on your laptop's Send to phone panel, then tap Refresh.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                TranslucentCard {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text("No incoming files", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Share files from your laptop dashboard, then tap Refresh.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }
         } else {
             items(inboxFiles, key = { it.id }) { file ->
-                SurfacePanel(radius = 16.dp, padding = PaddingValues(14.dp)) {
+                TranslucentCard(radius = 20.dp, padding = PaddingValues(14.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        FileTypeChip(extOrCategory = file.name)
+                        TonalFileGlyph(icon = fileIconFor(file.name))
                         Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(file.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(file.name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text(
-                                "${file.kind} · ${formatByteCount(file.sizeBytes)} · From ${file.senderName}",
+                                "${file.kind} · ${formatByteCount(file.sizeBytes)} · ${file.senderName}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                         Spacer(Modifier.width(8.dp))
-                        ActionPillButton(
+                        PillButton(
                             label = "Accept",
                             onClick = { onDownloadFile(file) },
-                            modifier = Modifier.width(96.dp),
+                            modifier = Modifier.width(92.dp),
                             height = 40.dp,
                         )
                     }
@@ -553,43 +556,52 @@ fun NearbyScreen(
     onRefreshDiscovery: () -> Unit,
     onSelectPeer: (PeerDevice) -> Unit,
 ) {
-    val palette = LocalAppPalette.current
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
-            StaggeredEntrance(index = 0) {
-                SurfacePanel {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            SectionOverline(
-                                text = if (diagnostics.mDnsActive) "mDNS Active · UDP 5353" else "Discovery Standby",
-                            )
-                            Text("Nearby Radar", style = MaterialTheme.typography.headlineSmall)
-                        }
-                        OutlinedButton(onClick = onRefreshDiscovery, shape = CircleShape) { Text("Scan") }
-                    }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                NavigationTitle(title = "Nearby devices")
+                OutlinedButton(onClick = onRefreshDiscovery, shape = CircleShape) { Text("Scan") }
+            }
+        }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                        MetricTile(
-                            label = "Wi-Fi",
-                            value = if (diagnostics.wifiConnected) "Linked" else "Offline",
-                            modifier = Modifier.weight(1f),
-                        )
-                        MetricTile(
-                            label = "Hotspot",
-                            value = if (diagnostics.hotspotLikelyActive) "Active" else "Standby",
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+        item {
+            GroupedContainer {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text("mDNS service", style = MaterialTheme.typography.bodyMedium)
                     Text(
-                        "Wi-Fi Direct hardware API: ${diagnostics.wifiDirectSupported}. ${diagnostics.wifiDirectNote}",
+                        if (diagnostics.mDnsActive) "Active" else "Standby",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                GroupDivider()
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text("Wi-Fi / Hotspot", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        if (diagnostics.hotspotLikelyActive) "Hotspot active" else if (diagnostics.wifiConnected) "Wi-Fi connected" else "Offline",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                GroupDivider()
+                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp)) {
+                    Text("Wi-Fi Direct", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        diagnostics.wifiDirectNote,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -599,20 +611,18 @@ fun NearbyScreen(
 
         if (peers.isEmpty()) {
             item {
-                StaggeredEntrance(index = 1) {
-                    SurfacePanel {
-                        Text("No mDNS devices discovered yet", style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            "Connect both devices to the same Wi-Fi, Hotspot, or USB cable (http://127.0.0.1:8765), or pair via QR on Devices.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                TranslucentCard {
+                    Text("No mDNS devices found yet", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Join the same Wi-Fi or Hotspot, or enter your laptop URL under Send / Settings.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
         } else {
             items(peers, key = { it.deviceId }) { peer ->
-                SurfacePanel(radius = 16.dp, padding = PaddingValues(14.dp)) {
+                TranslucentCard(radius = 20.dp, padding = PaddingValues(14.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -623,20 +633,7 @@ fun NearbyScreen(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             modifier = Modifier.weight(1f),
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(CircleShape)
-                                    .background(palette.accentSoft),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    Icons.Rounded.Devices,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(19.dp),
-                                )
-                            }
+                            TonalFileGlyph(icon = Icons.Rounded.Devices)
                             Column {
                                 Text(peer.displayName, fontWeight = FontWeight.SemiBold)
                                 Text(
@@ -647,10 +644,10 @@ fun NearbyScreen(
                             }
                         }
                         Spacer(Modifier.width(8.dp))
-                        ActionPillButton(
+                        PillButton(
                             label = "Connect",
                             onClick = { onSelectPeer(peer) },
-                            modifier = Modifier.width(102.dp),
+                            modifier = Modifier.width(98.dp),
                             height = 40.dp,
                         )
                     }
@@ -667,27 +664,25 @@ fun TransferRowCard(
     onResume: (() -> Unit)? = null,
     onCancel: (() -> Unit)? = null,
 ) {
-    val palette = LocalAppPalette.current
     val animatedProgress by animateFloatAsState(
         targetValue = tr.progressFraction.coerceIn(0f, 1f),
-        animationSpec = tween(durationMillis = 220, easing = StudioEase),
+        animationSpec = tween(durationMillis = 220, easing = SmoothEase),
         label = "transferProgress",
     )
-    val (badgeColor, badgeBg) = when (tr.state) {
-        TransferState.COMPLETED -> palette.positive to palette.positiveBg
-        TransferState.FAILED, TransferState.CANCELLED -> MaterialTheme.colorScheme.error to MaterialTheme.colorScheme.error.copy(alpha = 0.14f)
-        TransferState.PAUSED, TransferState.PENDING_APPROVAL -> palette.warning to palette.warningBg
-        else -> MaterialTheme.colorScheme.primary to palette.accentSoft
+    val (bg, fg) = when (tr.state) {
+        TransferState.COMPLETED -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
+        TransferState.FAILED, TransferState.CANCELLED -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
+        else -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
     }
 
-    SurfacePanel(radius = 18.dp, padding = PaddingValues(15.dp)) {
+    TranslucentCard(radius = 20.dp, padding = PaddingValues(16.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            FileTypeChip(extOrCategory = tr.filename)
-            Spacer(Modifier.width(10.dp))
+            TonalFileGlyph(icon = fileIconFor(tr.filename))
+            Spacer(Modifier.width(12.dp))
             Text(
                 tr.filename,
                 fontWeight = FontWeight.SemiBold,
@@ -696,14 +691,14 @@ fun TransferRowCard(
                 modifier = Modifier.weight(1f),
             )
             Spacer(Modifier.width(8.dp))
-            StatusPill(text = tr.state.name, color = badgeColor, backgroundColor = badgeBg)
+            StatusBadge(text = tr.state.name, containerColor = bg, contentColor = fg)
         }
 
         LinearProgressIndicator(
             progress = { animatedProgress },
-            modifier = Modifier.fillMaxWidth().height(5.dp).clip(CircleShape),
+            modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
             strokeCap = StrokeCap.Round,
-            trackColor = palette.surfaceRecessed,
+            trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
         )
 
         val speedText = if (tr.speedBps > 0) " · ${formatByteCount(tr.speedBps.toLong())}/s" else ""
@@ -716,9 +711,9 @@ fun TransferRowCard(
 
         if (tr.verifiedSha256.isNotBlank()) {
             Text(
-                "SHA-256 ${tr.verifiedSha256.take(16)}...",
+                "Verified SHA-256 · ${tr.verifiedSha256.take(16)}...",
                 style = MaterialTheme.typography.labelSmall,
-                color = palette.positive,
+                color = MaterialTheme.colorScheme.primary,
             )
         }
         if (tr.errorMessage.isNotBlank()) {
@@ -730,10 +725,10 @@ fun TransferRowCard(
                     OutlinedButton(onClick = onPause, shape = CircleShape) { Text("Pause") }
                 }
                 if ((tr.state == TransferState.PAUSED || tr.state == TransferState.FAILED) && onResume != null) {
-                    ActionPillButton(
+                    PillButton(
                         label = "Resume",
                         onClick = onResume,
-                        modifier = Modifier.width(102.dp),
+                        modifier = Modifier.width(100.dp),
                         height = 38.dp,
                     )
                 }

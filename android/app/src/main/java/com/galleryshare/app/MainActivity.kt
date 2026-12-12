@@ -25,7 +25,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -49,7 +48,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Home
@@ -62,7 +60,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -72,11 +69,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -86,8 +84,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.galleryshare.app.ui.MainViewModel
-import com.galleryshare.app.ui.components.LiveStatusDot
-import com.galleryshare.app.ui.components.StudioEase
+import com.galleryshare.app.ui.components.SmoothEase
 import com.galleryshare.app.ui.screens.DevicesScreen
 import com.galleryshare.app.ui.screens.FilesScreen
 import com.galleryshare.app.ui.screens.HomeScreen
@@ -97,7 +94,6 @@ import com.galleryshare.app.ui.screens.SendScreen
 import com.galleryshare.app.ui.screens.SettingsScreen
 import com.galleryshare.app.ui.screens.TransfersScreen
 import com.galleryshare.app.ui.theme.GalleryShareTheme
-import com.galleryshare.app.ui.theme.LocalAppPalette
 
 class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
@@ -175,28 +171,27 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private data class DockTab(
+private data class NavTab(
     val route: String,
     val label: String,
     val icon: ImageVector,
 )
 
-private val DockTabs = listOf(
-    DockTab("home", "Home", Icons.Rounded.Home),
-    DockTab("transfers", "Queue", Icons.Rounded.SwapHoriz),
-    DockTab("nearby", "Nearby", Icons.Rounded.Wifi),
-    DockTab("files", "Vault", Icons.Rounded.Folder),
-    DockTab("devices", "Devices", Icons.Rounded.Devices),
+private val TopTabs = listOf(
+    NavTab("home", "Home", Icons.Rounded.Home),
+    NavTab("transfers", "Queue", Icons.Rounded.SwapHoriz),
+    NavTab("nearby", "Nearby", Icons.Rounded.Wifi),
+    NavTab("files", "Files", Icons.Rounded.Folder),
+    NavTab("devices", "Devices", Icons.Rounded.Devices),
 )
 
-private fun dockIndex(route: String?): Int = DockTabs.indexOfFirst { it.route == route }
+private fun tabIndex(route: String?): Int = TopTabs.indexOfFirst { it.route == route }
 
 @Composable
 private fun GalleryShareApp(viewModel: MainViewModel) {
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
-    val palette = LocalAppPalette.current
 
     val settings by viewModel.settings.collectAsState()
     val connected by viewModel.connectionHealthy.collectAsState()
@@ -254,21 +249,13 @@ private fun GalleryShareApp(viewModel: MainViewModel) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        MaterialTheme.colorScheme.primary.copy(alpha = if (palette.isDark) 0.10f else 0.07f),
-                        MaterialTheme.colorScheme.background,
-                        MaterialTheme.colorScheme.background,
-                    ),
-                ),
-            ),
+            .background(MaterialTheme.colorScheme.background),
     ) {
         Scaffold(
-            containerColor = Color.Transparent,
+            containerColor = MaterialTheme.colorScheme.background,
             snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = {
-                AppTopHeader(
+                AppTopBar(
                     currentRoute = currentRoute,
                     isSubRoute = isSubRoute,
                     connected = connected,
@@ -283,35 +270,35 @@ private fun GalleryShareApp(viewModel: MainViewModel) {
                 startDestination = "home",
                 modifier = Modifier.padding(padding),
                 enterTransition = {
-                    val fromIdx = dockIndex(initialState.destination.route)
-                    val toIdx = dockIndex(targetState.destination.route)
+                    val fromIdx = tabIndex(initialState.destination.route)
+                    val toIdx = tabIndex(targetState.destination.route)
                     when {
-                        toIdx < 0 -> slideInVertically(tween(260, easing = StudioEase)) { it / 16 } +
-                            fadeIn(tween(220, easing = StudioEase))
-                        fromIdx < 0 -> fadeIn(tween(200, easing = StudioEase))
-                        toIdx >= fromIdx -> slideInHorizontally(tween(240, easing = StudioEase)) { it / 12 } +
-                            fadeIn(tween(220, easing = StudioEase))
-                        else -> slideInHorizontally(tween(240, easing = StudioEase)) { -it / 12 } +
-                            fadeIn(tween(220, easing = StudioEase))
+                        toIdx < 0 -> slideInVertically(tween(240, easing = SmoothEase)) { it / 16 } +
+                            fadeIn(tween(200, easing = SmoothEase))
+                        fromIdx < 0 -> fadeIn(tween(200, easing = SmoothEase))
+                        toIdx >= fromIdx -> slideInHorizontally(tween(220, easing = SmoothEase)) { it / 12 } +
+                            fadeIn(tween(200, easing = SmoothEase))
+                        else -> slideInHorizontally(tween(220, easing = SmoothEase)) { -it / 12 } +
+                            fadeIn(tween(200, easing = SmoothEase))
                     }
                 },
                 exitTransition = {
-                    val fromIdx = dockIndex(initialState.destination.route)
-                    val toIdx = dockIndex(targetState.destination.route)
+                    val fromIdx = tabIndex(initialState.destination.route)
+                    val toIdx = tabIndex(targetState.destination.route)
                     when {
-                        toIdx < 0 -> fadeOut(tween(160, easing = StudioEase))
-                        fromIdx < 0 -> slideOutVertically(tween(220, easing = StudioEase)) { it / 18 } +
-                            fadeOut(tween(180, easing = StudioEase))
-                        toIdx >= fromIdx -> slideOutHorizontally(tween(200, easing = StudioEase)) { -it / 14 } +
-                            fadeOut(tween(160, easing = StudioEase))
-                        else -> slideOutHorizontally(tween(200, easing = StudioEase)) { it / 14 } +
-                            fadeOut(tween(160, easing = StudioEase))
+                        toIdx < 0 -> fadeOut(tween(150, easing = SmoothEase))
+                        fromIdx < 0 -> slideOutVertically(tween(200, easing = SmoothEase)) { it / 18 } +
+                            fadeOut(tween(160, easing = SmoothEase))
+                        toIdx >= fromIdx -> slideOutHorizontally(tween(180, easing = SmoothEase)) { -it / 14 } +
+                            fadeOut(tween(150, easing = SmoothEase))
+                        else -> slideOutHorizontally(tween(180, easing = SmoothEase)) { it / 14 } +
+                            fadeOut(tween(150, easing = SmoothEase))
                     }
                 },
-                popEnterTransition = { fadeIn(tween(220, easing = StudioEase)) },
+                popEnterTransition = { fadeIn(tween(200, easing = SmoothEase)) },
                 popExitTransition = {
-                    slideOutVertically(tween(220, easing = StudioEase)) { it / 16 } +
-                        fadeOut(tween(180, easing = StudioEase))
+                    slideOutVertically(tween(200, easing = SmoothEase)) { it / 16 } +
+                        fadeOut(tween(160, easing = SmoothEase))
                 },
             ) {
                 composable("home") {
@@ -408,7 +395,7 @@ private fun GalleryShareApp(viewModel: MainViewModel) {
             }
         }
 
-        FloatingDock(
+        TranslucentNavPill(
             currentRoute = currentRoute,
             onNavigate = { route ->
                 navController.navigate(route) {
@@ -426,7 +413,7 @@ private fun GalleryShareApp(viewModel: MainViewModel) {
 }
 
 @Composable
-private fun AppTopHeader(
+private fun AppTopBar(
     currentRoute: String,
     isSubRoute: Boolean,
     connected: Boolean,
@@ -434,7 +421,6 @@ private fun AppTopHeader(
     onBack: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
-    val palette = LocalAppPalette.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -453,46 +439,38 @@ private fun AppTopHeader(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(CircleShape)
-                        .background(palette.surfaceElevated)
-                        .border(0.75.dp, palette.hairline, CircleShape),
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)),
                 ) {
                     Icon(
                         Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = "Back",
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(Brush.linearGradient(listOf(palette.ctaStart, palette.ctaEnd))),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Bolt,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(21.dp),
+                        modifier = Modifier.size(19.dp),
                     )
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text(
                     text = "GallerySync",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = (-0.4).sp,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground,
                 )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    LiveStatusDot(active = connected)
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (connected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                            ),
+                    )
                     Text(
-                        text = if (connected) "$modeLabel · Online" else "$modeLabel · Standby",
-                        style = MaterialTheme.typography.labelSmall,
+                        text = if (connected) "$modeLabel · Connected" else "$modeLabel · Standby",
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -500,120 +478,108 @@ private fun AppTopHeader(
         }
 
         val inSettings = currentRoute == "settings"
-        val settingsBg by animateColorAsState(
-            targetValue = if (inSettings) palette.accentSoft else palette.surfaceElevated,
-            animationSpec = tween(200, easing = StudioEase),
-            label = "settingsBg",
-        )
-        val settingsTint by animateColorAsState(
-            targetValue = if (inSettings) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-            animationSpec = tween(200, easing = StudioEase),
-            label = "settingsTint",
-        )
         IconButton(
             onClick = onOpenSettings,
             modifier = Modifier
-                .size(42.dp)
+                .size(40.dp)
                 .clip(CircleShape)
-                .background(settingsBg)
-                .border(
-                    width = 0.75.dp,
-                    color = if (inSettings) MaterialTheme.colorScheme.primary.copy(alpha = 0.4f) else palette.hairline,
-                    shape = CircleShape,
+                .background(
+                    if (inSettings) MaterialTheme.colorScheme.secondaryContainer
+                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
                 ),
         ) {
             Icon(
                 Icons.Rounded.Settings,
                 contentDescription = "Settings",
-                tint = settingsTint,
+                tint = if (inSettings) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.size(19.dp),
             )
         }
     }
 }
 
+/**
+ * Clean translucent pill navigation bar with zero drop shadow (flat integration)
+ * and smooth sliding Material 3 secondaryContainer indicator.
+ */
 @Composable
-private fun FloatingDock(
+private fun TranslucentNavPill(
     currentRoute: String,
     onNavigate: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val palette = LocalAppPalette.current
-    val activeIdx = dockIndex(currentRoute)
+    val activeIdx = tabIndex(currentRoute)
+    val haptics = LocalHapticFeedback.current
 
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(26.dp),
-        color = palette.surfaceElevated.copy(alpha = 0.98f),
-        shadowElevation = if (palette.isDark) 12.dp else 8.dp,
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(62.dp)
+            .clip(RoundedCornerShape(31.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.94f))
+            .padding(5.dp),
     ) {
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(58.dp)
-                .border(0.75.dp, palette.hairlineStrong, RoundedCornerShape(26.dp))
-                .padding(4.dp),
-        ) {
-            val tabWidth = maxWidth / DockTabs.size
-            if (activeIdx >= 0) {
-                val pillOffset by animateDpAsState(
-                    targetValue = tabWidth * activeIdx,
-                    animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMedium),
-                    label = "dockSlider",
+        val tabWidth = maxWidth / TopTabs.size
+        if (activeIdx >= 0) {
+            val pillOffset by animateDpAsState(
+                targetValue = tabWidth * activeIdx,
+                animationSpec = spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMedium),
+                label = "navPill",
+            )
+            Box(
+                modifier = Modifier
+                    .offset(x = pillOffset)
+                    .width(tabWidth)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(26.dp))
+                    .background(MaterialTheme.colorScheme.secondaryContainer),
+            )
+        }
+
+        Row(modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
+            TopTabs.forEach { tab ->
+                val selected = currentRoute == tab.route
+                val contentColor by animateColorAsState(
+                    targetValue = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                    animationSpec = tween(180, easing = SmoothEase),
+                    label = "tabInk",
                 )
-                Box(
+                val iconScale by animateFloatAsState(
+                    targetValue = if (selected) 1.06f else 1f,
+                    animationSpec = spring(dampingRatio = 0.76f, stiffness = Spring.StiffnessMedium),
+                    label = "tabScale",
+                )
+
+                Column(
                     modifier = Modifier
-                        .offset(x = pillOffset)
-                        .width(tabWidth)
+                        .weight(1f)
                         .fillMaxHeight()
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(palette.accentSoft),
-                )
-            }
-
-            Row(modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
-                DockTabs.forEach { tab ->
-                    val selected = currentRoute == tab.route
-                    val contentColor by animateColorAsState(
-                        targetValue = if (selected) palette.accentText else MaterialTheme.colorScheme.onSurfaceVariant,
-                        animationSpec = tween(200, easing = StudioEase),
-                        label = "tabColor",
-                    )
-                    val iconScale by animateFloatAsState(
-                        targetValue = if (selected) 1.07f else 1f,
-                        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
-                        label = "tabScale",
-                    )
-
-                    Column(
+                        .clip(RoundedCornerShape(26.dp))
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                        ) {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onNavigate(tab.route)
+                        },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Icon(
+                        imageVector = tab.icon,
+                        contentDescription = tab.label,
+                        tint = contentColor,
                         modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .clip(RoundedCornerShape(20.dp))
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = { onNavigate(tab.route) },
-                            ),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Icon(
-                            imageVector = tab.icon,
-                            contentDescription = tab.label,
-                            tint = contentColor,
-                            modifier = Modifier
-                                .size(19.dp)
-                                .graphicsLayer(scaleX = iconScale, scaleY = iconScale),
-                        )
-                        Text(
-                            text = tab.label,
-                            fontSize = 10.5.sp,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            color = contentColor,
-                            maxLines = 1,
-                        )
-                    }
+                            .size(19.dp)
+                            .graphicsLayer(scaleX = iconScale, scaleY = iconScale),
+                    )
+                    Text(
+                        text = tab.label,
+                        fontSize = 10.5.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        color = contentColor,
+                        maxLines = 1,
+                    )
                 }
             }
         }

@@ -3,17 +3,12 @@ package com.galleryshare.app.ui.components
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -35,192 +30,114 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.galleryshare.app.ui.theme.LocalAppPalette
-import kotlinx.coroutines.delay
 
-/** Calibrated deceleration curve for GPU transforms & opacity transitions. */
-val StudioEase = CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f)
+/** Smooth deceleration curve aligned with modern Android motion. */
+val SmoothEase = CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f)
 
+/**
+ * Translucent card surface matching the Echo Music aesthetic:
+ * pure soft surfaceVariant tint (0.30 alpha), 24dp corners, 0dp elevation, zero busy borders.
+ */
 @Composable
-fun StaggeredEntrance(
-    index: Int,
+fun TranslucentCard(
     modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
-) {
-    var visible by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        if (index > 0) delay((index.coerceAtMost(6) * 38).toLong())
-        visible = true
-    }
-    val alpha by animateFloatAsState(
-        targetValue = if (visible) 1f else 0f,
-        animationSpec = tween(durationMillis = 280, easing = StudioEase),
-        label = "enterAlpha",
-    )
-    val offsetY by animateFloatAsState(
-        targetValue = if (visible) 0f else 18f,
-        animationSpec = tween(durationMillis = 320, easing = StudioEase),
-        label = "enterY",
-    )
-    Box(modifier = modifier.graphicsLayer(alpha = alpha, translationY = offsetY)) {
-        content()
-    }
-}
-
-@Composable
-fun LiveStatusDot(
-    active: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val palette = LocalAppPalette.current
-    val baseColor = if (active) palette.positive else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
-    val infinite = rememberInfiniteTransition(label = "statusPulse")
-    val pulseScale by infinite.animateFloat(
-        initialValue = 1f,
-        targetValue = if (active) 2.1f else 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1600, easing = StudioEase),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "pulseScale",
-    )
-    val pulseAlpha by infinite.animateFloat(
-        initialValue = if (active) 0.5f else 0f,
-        targetValue = 0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1600, easing = StudioEase),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "pulseAlpha",
-    )
-
-    Box(modifier = modifier.size(14.dp), contentAlignment = Alignment.Center) {
-        if (active) {
-            Box(
-                modifier = Modifier
-                    .size(7.dp)
-                    .graphicsLayer(scaleX = pulseScale, scaleY = pulseScale, alpha = pulseAlpha)
-                    .clip(CircleShape)
-                    .background(baseColor),
-            )
-        }
-        Box(
-            modifier = Modifier
-                .size(6.5.dp)
-                .clip(CircleShape)
-                .background(baseColor),
-        )
-    }
-}
-
-/** Richly lit hero surface with directional sapphire/porcelain gradient and soft specular border. */
-@Composable
-fun HeroBezelCard(
-    modifier: Modifier = Modifier,
-    highlighted: Boolean = false,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    val palette = LocalAppPalette.current
-    val radius = 22.dp
-    val borderColor by animateColorAsState(
-        targetValue = if (highlighted) palette.specular else palette.hairlineStrong,
-        animationSpec = tween(260, easing = StudioEase),
-        label = "heroBorder",
-    )
-
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(radius),
-        shadowElevation = if (palette.isDark) 8.dp else 4.dp,
-        color = Color.Transparent,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(radius))
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(palette.heroStart, palette.heroEnd),
-                    ),
-                )
-                .border(1.dp, borderColor, RoundedCornerShape(radius))
-                .padding(20.dp)
-                .animateContentSize(spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow)),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            content = content,
-        )
-    }
-}
-
-/** Precision card container with crisp hairline border and subtle elevation. */
-@Composable
-fun SurfacePanel(
-    modifier: Modifier = Modifier,
-    radius: Dp = 18.dp,
+    radius: Dp = 24.dp,
+    alpha: Float = 0.30f,
     padding: PaddingValues = PaddingValues(18.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val palette = LocalAppPalette.current
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(radius),
-        color = palette.surfaceElevated,
-        shadowElevation = if (palette.isDark) 2.dp else 1.5.dp,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .border(0.75.dp, palette.hairline, RoundedCornerShape(radius))
-                .padding(padding)
-                .animateContentSize(spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow)),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            content = content,
-        )
-    }
-}
-
-@Composable
-fun SectionOverline(
-    text: String,
-    modifier: Modifier = Modifier,
-) {
-    val palette = LocalAppPalette.current
-    Text(
-        text = text.uppercase(),
-        style = MaterialTheme.typography.labelSmall,
-        color = palette.accentText,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = modifier,
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(radius))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = alpha))
+            .padding(padding)
+            .animateContentSize(spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow)),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        content = content,
     )
 }
 
-/** Rich Cobalt-Indigo primary pill button or clean tonal secondary pill with spring press. */
+/**
+ * Grouped iOS-inspired container without outer borders, separating rows with clean hairlines.
+ */
 @Composable
-fun ActionPillButton(
+fun GroupedContainer(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.30f))
+            .animateContentSize(spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow)),
+        content = content,
+    )
+}
+
+@Composable
+fun GroupDivider() {
+    HorizontalDivider(
+        modifier = Modifier.padding(horizontal = 16.dp),
+        thickness = 0.75.dp,
+        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
+    )
+}
+
+@Composable
+fun NavigationTitle(
+    title: String,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+) {
+    Column(
+        modifier = modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.headlineSmall,
+            color = MaterialTheme.colorScheme.onBackground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (subtitle != null) {
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** Clean solid Material 3 pill button with subtle tactile scale feedback and haptics. */
+@Composable
+fun PillButton(
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -229,87 +146,79 @@ fun ActionPillButton(
     primary: Boolean = true,
     height: Dp = 48.dp,
 ) {
-    val palette = LocalAppPalette.current
+    val haptics = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed && enabled) 0.968f else 1f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
-        label = "btnScale",
+        targetValue = if (pressed && enabled) 0.97f else 1f,
+        animationSpec = spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMedium),
+        label = "pillPress",
     )
 
-    val fgColor by animateColorAsState(
+    val containerColor by animateColorAsState(
         targetValue = when {
-            !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.48f)
-            primary -> Color.White
+            !enabled -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
+            primary -> MaterialTheme.colorScheme.primary
+            else -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
+        },
+        animationSpec = tween(180, easing = SmoothEase),
+        label = "pillBg",
+    )
+    val contentColor by animateColorAsState(
+        targetValue = when {
+            !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+            primary -> MaterialTheme.colorScheme.onPrimary
             else -> MaterialTheme.colorScheme.onSurface
         },
-        animationSpec = tween(180, easing = StudioEase),
-        label = "btnFg",
+        animationSpec = tween(180, easing = SmoothEase),
+        label = "pillFg",
     )
-
-    val bgBrush = when {
-        !enabled -> SolidColor(palette.surfaceRecessed)
-        primary -> Brush.horizontalGradient(listOf(palette.ctaStart, palette.ctaEnd))
-        else -> SolidColor(palette.surfaceRecessed)
-    }
 
     Box(
         modifier = modifier
             .height(height)
             .graphicsLayer(scaleX = scale, scaleY = scale)
             .clip(CircleShape)
-            .background(bgBrush)
-            .then(
-                if (!primary) Modifier.border(0.75.dp, palette.hairlineStrong, CircleShape) else Modifier
-            )
+            .background(containerColor)
             .clickable(
                 enabled = enabled,
                 interactionSource = interactionSource,
                 indication = null,
-                onClick = onClick,
-            )
-            .padding(start = 18.dp, end = if (icon != null) 8.dp else 18.dp),
+            ) {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            }
+            .padding(horizontal = 18.dp),
         contentAlignment = Alignment.Center,
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = if (icon != null) Arrangement.SpaceBetween else Arrangement.Center,
+            horizontalArrangement = Arrangement.Center,
         ) {
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = contentColor,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(8.dp))
+            }
             Text(
                 text = label,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 14.sp,
-                color = fgColor,
+                color = contentColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (icon != null) {
-                Spacer(Modifier.width(8.dp))
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (primary) Color.White.copy(alpha = 0.18f) else palette.accentSoft,
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = if (primary) Color.White else palette.accentText,
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-            }
         }
     }
 }
 
+/** Minimal translucent text input matching grouped surfaces cleanly without box outlines. */
 @Composable
-fun RecessedField(
+fun TonalInputField(
     value: String,
     onValueChange: (String) -> Unit,
     placeholder: String,
@@ -317,8 +226,7 @@ fun RecessedField(
     label: String? = null,
     singleLine: Boolean = true,
 ) {
-    val palette = LocalAppPalette.current
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (label != null) {
             Text(
                 text = label,
@@ -329,10 +237,9 @@ fun RecessedField(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(13.dp))
-                .background(palette.surfaceRecessed)
-                .border(0.75.dp, palette.hairline, RoundedCornerShape(13.dp))
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.38f))
+                .padding(horizontal = 16.dp, vertical = 14.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
             if (value.isEmpty()) {
@@ -357,31 +264,31 @@ fun RecessedField(
     }
 }
 
+/** Custom translucent segmented row with sliding active capsule. */
 @Composable
-fun <T> SlidingSegmentedControl(
+fun <T> SegmentedPillRow(
     options: List<T>,
     selected: T,
     labelFor: (T) -> String,
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val palette = LocalAppPalette.current
     val selectedIdx = options.indexOf(selected).coerceAtLeast(0)
+    val haptics = LocalHapticFeedback.current
 
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .height(42.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(palette.surfaceRecessed)
-            .border(0.75.dp, palette.hairline, RoundedCornerShape(12.dp))
-            .padding(3.dp),
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.34f))
+            .padding(4.dp),
     ) {
         val segmentWidth = maxWidth / options.size.coerceAtLeast(1)
         val thumbOffset by animateDpAsState(
             targetValue = segmentWidth * selectedIdx,
-            animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMedium),
-            label = "segmentThumb",
+            animationSpec = spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMedium),
+            label = "segOffset",
         )
 
         Box(
@@ -389,28 +296,30 @@ fun <T> SlidingSegmentedControl(
                 .offset(x = thumbOffset)
                 .width(segmentWidth)
                 .fillMaxHeight()
-                .clip(RoundedCornerShape(9.dp))
-                .background(palette.surfaceElevated)
-                .border(0.75.dp, palette.hairlineStrong, RoundedCornerShape(9.dp)),
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.secondaryContainer),
         )
 
         Row(modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
             options.forEach { option ->
                 val isSelected = option == selected
                 val textColor by animateColorAsState(
-                    targetValue = if (isSelected) palette.accentText else MaterialTheme.colorScheme.onSurfaceVariant,
-                    animationSpec = tween(160, easing = StudioEase),
-                    label = "segLabel",
+                    targetValue = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                    animationSpec = tween(160, easing = SmoothEase),
+                    label = "segText",
                 )
                 Box(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
+                        .clip(CircleShape)
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
-                            onClick = { onSelect(option) },
-                        ),
+                        ) {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSelect(option)
+                        },
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -427,95 +336,48 @@ fun <T> SlidingSegmentedControl(
     }
 }
 
+/** Clean translucent status pill using Material 3 color roles. */
 @Composable
-fun MetricTile(
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier,
-) {
-    val palette = LocalAppPalette.current
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(palette.surfaceRecessed.copy(alpha = if (palette.isDark) 0.78f else 0.9f))
-            .border(0.75.dp, palette.hairline, RoundedCornerShape(14.dp))
-            .padding(horizontal = 13.dp, vertical = 11.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
-        Text(
-            text = label.uppercase(),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-@Composable
-fun StatusPill(
+fun StatusBadge(
     text: String,
-    color: Color,
-    backgroundColor: Color,
+    containerColor: Color,
+    contentColor: Color,
     modifier: Modifier = Modifier,
 ) {
     Box(
         modifier = modifier
             .clip(CircleShape)
-            .background(backgroundColor)
+            .background(containerColor)
             .padding(horizontal = 10.dp, vertical = 4.dp),
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
-            color = color,
+            color = contentColor,
             maxLines = 1,
         )
     }
 }
 
-/** Color-coded category badge for rich, scannable file rows. */
+/** Monochromatic Material tonal file icon well matching native app cleanliness. */
 @Composable
-fun FileTypeChip(
-    extOrCategory: String,
+fun TonalFileGlyph(
+    icon: ImageVector,
     modifier: Modifier = Modifier,
 ) {
-    val palette = LocalAppPalette.current
-    val upper = extOrCategory.substringAfterLast('.').uppercase().ifBlank { "FILE" }
-    val (fg, bg) = when {
-        upper in setOf("PDF") -> Color(0xFFEF4444) to Color(0x20EF4444)
-        upper in setOf("JPG", "JPEG", "PNG", "HEIC", "WEBP", "RAW", "DNG", "IMAGES") ->
-            palette.accentText to palette.accentSoft
-        upper in setOf("MP4", "MOV", "MKV", "VIDEOS") ->
-            Color(0xFF8B5CF6) to Color(0x228B5CF6)
-        upper in setOf("ZIP", "RAR", "7Z", "ARCHIVES") ->
-            palette.warning to palette.warningBg
-        upper in setOf("DOC", "DOCX", "TXT", "CSV", "XLSX", "DOCUMENTS") ->
-            palette.positive to palette.positiveBg
-        else -> MaterialTheme.colorScheme.onSurfaceVariant to palette.surfaceRecessed
-    }
-
     Box(
         modifier = modifier
-            .size(38.dp)
-            .clip(RoundedCornerShape(11.dp))
-            .background(bg)
-            .border(0.5.dp, fg.copy(alpha = 0.25f), RoundedCornerShape(11.dp)),
+            .size(42.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = upper.take(4),
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            color = fg,
-            maxLines = 1,
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+            modifier = Modifier.size(20.dp),
         )
     }
 }
