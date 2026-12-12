@@ -227,10 +227,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         "Verifying SHA-256 & streaming...",
                         0,
                     )
-                    val result = if (canTcp) {
+                    val result = if (canTcp && parsedHost != null) {
                         runCatching {
                             transferEngine.uploadOverTcp(
-                                host = parsedHost!!,
+                                host = parsedHost,
                                 port = curSettings.tcpPort,
                                 token = token,
                                 pin = curSettings.pin,
