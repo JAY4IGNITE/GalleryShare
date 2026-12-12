@@ -55,7 +55,7 @@ def load_tray_image() -> Image.Image:
     icon_path = STATIC_DIR / "icon-192.png"
     if icon_path.exists():
         return Image.open(icon_path)
-    return Image.new("RGB", (64, 64), color="#0f766e")
+    return Image.new("RGB", (64, 64), color="#ed5564")
 
 
 def _startup_command() -> str:

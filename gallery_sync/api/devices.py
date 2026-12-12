@@ -29,6 +29,23 @@ class PairClaimRequest(BaseModel):
     capabilities: list[str] = Field(default_factory=lambda: ["http", "tcp", "chunks", "sha256"])
 
 
+class PairByCodeRequest(BaseModel):
+    confirm_code: str = Field(..., min_length=6, max_length=12)
+    device_id: str = Field(..., min_length=4, max_length=80)
+    display_name: str = Field(..., min_length=1, max_length=80)
+    platform: str = Field(default="android", max_length=32)
+    app_version: str = Field(default="2.0.0", max_length=32)
+    capabilities: list[str] = Field(default_factory=lambda: ["http", "tcp", "chunks", "sha256"])
+
+
+class DirectPairRequest(BaseModel):
+    device_id: str = Field(..., min_length=4, max_length=80)
+    display_name: str = Field(..., min_length=1, max_length=80)
+    platform: str = Field(default="android", max_length=32)
+    app_version: str = Field(default="2.0.0", max_length=32)
+    capabilities: list[str] = Field(default_factory=lambda: ["http", "tcp", "chunks", "sha256"])
+
+
 class PairConfirmRequest(BaseModel):
     approved: bool = True
 
@@ -160,6 +177,62 @@ def build_devices_router(
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
         return JSONResponse(sess.to_public_dict())
+
+    @router.post("/api/devices/pair/claim-by-code")
+    async def claim_pairing_by_code(payload: PairByCodeRequest, request: Request) -> JSONResponse:
+        cfg: AppConfig = request.app.state.config
+        tcp_server = request.app.state.tcp_server
+        limiter: SlidingWindowRateLimiter = request.app.state.rate_limiter
+        client_ip = request.client.host if request.client else "unknown"
+        rate_key = f"pair_code:{client_ip}"
+        limiter.check(rate_key)
+
+        pairing: PairingManager = request.app.state.pairing_manager
+        try:
+            sess = pairing.claim_by_code(
+                confirm_code=payload.confirm_code,
+                device_id=payload.device_id,
+                display_name=payload.display_name,
+                platform=payload.platform,
+                app_version=payload.app_version,
+                capabilities=payload.capabilities,
+                peer_ip=client_ip,
+            )
+            limiter.reset(rate_key)
+        except ValueError as exc:
+            limiter.record_failure(rate_key)
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+        out = sess.to_public_dict(include_secret=True)
+        out["host_device_id"] = cfg.device_id
+        out["host_device_name"] = cfg.device_name
+        out["tcp_port"] = tcp_server.bound_port or cfg.tcp_port
+        return JSONResponse(out)
+
+    @router.post("/api/devices/pair/request")
+    async def request_direct_pairing(payload: DirectPairRequest, request: Request) -> JSONResponse:
+        cfg: AppConfig = request.app.state.config
+        tcp_server = request.app.state.tcp_server
+        limiter: SlidingWindowRateLimiter = request.app.state.rate_limiter
+        client_ip = request.client.host if request.client else "unknown"
+        rate_key = f"pair_req:{client_ip}"
+        limiter.check(rate_key)
+        limiter.record_failure(rate_key)
+
+        pairing: PairingManager = request.app.state.pairing_manager
+        sess = pairing.create_peer_initiated_session(
+            device_id=payload.device_id,
+            display_name=payload.display_name,
+            platform=payload.platform,
+            app_version=payload.app_version,
+            capabilities=payload.capabilities,
+            peer_ip=client_ip,
+        )
+        out = sess.to_public_dict(include_secret=True)
+        out["host_device_id"] = cfg.device_id
+        out["host_device_name"] = cfg.device_name
+        out["tcp_port"] = tcp_server.bound_port or cfg.tcp_port
+        return JSONResponse(out)
 
     @router.get("/api/devices/pair/{pair_id}/status")
     async def pairing_status(pair_id: str, pair_secret: str, request: Request) -> JSONResponse:

@@ -418,6 +418,7 @@ input.mono-input {
 /* Buttons */
 .btn {
   appearance: none;
+  text-decoration: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1242,4 +1243,56 @@ select:focus {
   padding: 0 10px;
   font-size: 12px;
   border-radius: 9px;
+}
+
+.advanced-panel {
+  border-radius: var(--radius-group);
+  background: var(--bg-grouped);
+  border: 1px solid var(--separator);
+  overflow: hidden;
+}
+
+.advanced-summary {
+  padding: 11px 14px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--label-secondary);
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.advanced-summary::-webkit-details-marker {
+  display: none;
+}
+
+.advanced-summary::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid var(--label-tertiary);
+  border-bottom: 1.5px solid var(--label-tertiary);
+  transform: rotate(-45deg);
+  transition: transform 0.2s var(--ease-apple);
+}
+
+.advanced-panel[open] .advanced-summary::after {
+  transform: rotate(45deg);
+}
+
+.advanced-body {
+  padding: 4px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border-top: 1px solid var(--separator);
+}
+
+.files-table th.actions-head,
+.files-table td.actions-col {
+  width: 72px;
+  text-align: right;
+  white-space: nowrap;
 }

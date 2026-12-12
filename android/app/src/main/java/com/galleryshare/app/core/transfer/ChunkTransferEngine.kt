@@ -7,6 +7,7 @@ import com.galleryshare.app.model.TransferRecord
 import com.galleryshare.app.model.TransferState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.BufferedInputStream
@@ -88,13 +89,33 @@ class ChunkTransferEngine(
             )
         }
 
+        var effectiveInitJson = initJson
         if (serverStatus == "pending_approval") {
             current = current.copy(state = TransferState.PENDING_APPROVAL)
             onProgress(current)
-            return@withContext current
+            effectiveInitJson = awaitApprovalOverHttp(
+                baseUrl = baseUrl,
+                transferId = remoteId,
+                token = token,
+                pin = pin,
+                isPausedOrCancelled = isPausedOrCancelled,
+            )
+            val resolvedStatus = effectiveInitJson.optString("status", "")
+            if (resolvedStatus == "completed") {
+                return@withContext current.copy(
+                    completedChunks = totalChunks,
+                    bytesTransferred = exactSize,
+                    verifiedSha256 = effectiveInitJson.optString("verified_sha256", fullSha),
+                    state = TransferState.COMPLETED,
+                    speedBps = 0.0,
+                    etaSeconds = 0.0,
+                )
+            }
+            current = current.copy(state = TransferState.ACTIVE)
+            onProgress(current)
         }
 
-        val missingArr = initJson.optJSONArray("missing_chunks")
+        val missingArr = effectiveInitJson.optJSONArray("missing_chunks")
         val missingSet = mutableSetOf<Int>()
         if (missingArr != null) {
             for (i in 0 until missingArr.length()) missingSet.add(missingArr.getInt(i))
@@ -194,6 +215,7 @@ class ChunkTransferEngine(
     suspend fun uploadOverTcp(
         host: String,
         port: Int,
+        httpBaseUrl: String,
         token: String,
         pin: String,
         deviceId: String,
@@ -327,7 +349,15 @@ class ChunkTransferEngine(
             if (offerStatus == "pending_approval") {
                 current = current.copy(state = TransferState.PENDING_APPROVAL)
                 onProgress(current)
-                return@withContext current
+                awaitApprovalOverHttp(
+                    baseUrl = httpBaseUrl,
+                    transferId = remoteId,
+                    token = token,
+                    pin = pin,
+                    isPausedOrCancelled = isPausedOrCancelled,
+                )
+                current = current.copy(state = TransferState.ACTIVE)
+                onProgress(current)
             }
 
             val missingArr = offerReply.optJSONArray("missing_chunks")
@@ -400,6 +430,29 @@ class ChunkTransferEngine(
                 etaSeconds = 0.0,
             )
         }
+    }
+
+    private suspend fun awaitApprovalOverHttp(
+        baseUrl: String,
+        transferId: String,
+        token: String,
+        pin: String,
+        isPausedOrCancelled: () -> TransferState?,
+    ): JSONObject {
+        repeat(240) {
+            when (isPausedOrCancelled()) {
+                TransferState.CANCELLED -> throw IllegalStateException("Transfer cancelled")
+                TransferState.PAUSED -> throw IllegalStateException("Transfer paused while awaiting approval")
+                else -> {}
+            }
+            val manifest = httpClient.getTransferStatus(baseUrl, transferId, token, pin)
+            when (val status = manifest.optString("status", "")) {
+                "active", "completed" -> return manifest
+                "rejected", "cancelled", "expired" -> throw IllegalStateException("Transfer $status by receiver")
+            }
+            delay(1200)
+        }
+        throw IllegalStateException("Timed out waiting for receiver approval")
     }
 
     private fun readExact(input: BufferedInputStream, target: ByteArray, length: Int): Int {

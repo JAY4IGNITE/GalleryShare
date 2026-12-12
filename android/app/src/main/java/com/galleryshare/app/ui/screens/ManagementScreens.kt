@@ -28,7 +28,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.galleryshare.app.R
-import com.galleryshare.app.core.discovery.DiscoveryDiagnostics
 import com.galleryshare.app.model.AppSettings
 import com.galleryshare.app.model.ConnectionMode
 import com.galleryshare.app.model.LocalStoredFile
@@ -197,11 +196,17 @@ fun FilesScreen(
 @Composable
 fun DevicesScreen(
     pairedDevices: List<PairedDevice>,
+    activeTargetUrl: String,
+    onRequestDirectPair: (String) -> Unit,
+    onPairWithCode: (String, String) -> Unit,
     onPairWithQrPayload: (String) -> Unit,
     onSelectDevice: (PairedDevice) -> Unit,
     onRenameDevice: (String, String) -> Unit,
     onRemoveDevice: (String) -> Unit,
 ) {
+    var codeInput by remember { mutableStateOf("") }
+    var hostInput by remember(activeTargetUrl) { mutableStateOf(activeTargetUrl) }
+    var showQrPaste by remember { mutableStateOf(false) }
     var qrInput by remember { mutableStateOf("") }
     var renameTargetId by remember { mutableStateOf<String?>(null) }
     var renameText by remember { mutableStateOf("") }
@@ -216,27 +221,72 @@ fun DevicesScreen(
         }
         item {
             TranslucentCard {
-                Text("Add trusted laptop", style = MaterialTheme.typography.titleMedium)
+                Text("Pair a laptop", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "Paste the gallerysync://pair URI or JSON payload from your Windows dashboard.",
+                    "Send a 1-tap pairing request to your laptop or enter the 6-digit code shown on its screen.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 TonalInputField(
-                    value = qrInput,
-                    onValueChange = { qrInput = it },
-                    placeholder = "gallerysync://pair?data=...",
-                    singleLine = false,
+                    value = hostInput,
+                    onValueChange = { hostInput = it },
+                    label = "Laptop URL",
+                    placeholder = "http://192.168.100.10:8765",
                 )
                 PillButton(
-                    label = "Pair device",
-                    onClick = {
-                        onPairWithQrPayload(qrInput)
-                        qrInput = ""
-                    },
-                    enabled = qrInput.isNotBlank(),
+                    label = "Send 1-Tap Pair Request",
+                    onClick = { onRequestDirectPair(hostInput) },
+                    enabled = hostInput.isNotBlank(),
                     modifier = Modifier.fillMaxWidth(),
                 )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    TonalInputField(
+                        value = codeInput,
+                        onValueChange = { codeInput = it.filter { ch -> ch.isDigit() }.take(6) },
+                        placeholder = "6-digit code",
+                        modifier = Modifier.weight(1f),
+                    )
+                    CompactTonalPill(
+                        label = "Pair Code",
+                        onClick = {
+                            onPairWithCode(hostInput, codeInput)
+                            codeInput = ""
+                        },
+                        primary = codeInput.length == 6 && hostInput.isNotBlank(),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    CompactTonalPill(
+                        label = if (showQrPaste) "Hide QR paste" else "Paste QR payload",
+                        onClick = { showQrPaste = !showQrPaste },
+                    )
+                }
+                if (showQrPaste) {
+                    TonalInputField(
+                        value = qrInput,
+                        onValueChange = { qrInput = it },
+                        placeholder = "gallerysync://pair?data=...",
+                        singleLine = false,
+                    )
+                    PillButton(
+                        label = "Pair with QR payload",
+                        onClick = {
+                            onPairWithQrPayload(qrInput)
+                            qrInput = ""
+                            showQrPaste = false
+                        },
+                        enabled = qrInput.isNotBlank(),
+                        primary = false,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
         }
 
@@ -315,7 +365,6 @@ fun DevicesScreen(
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
-    diagnostics: DiscoveryDiagnostics,
     onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
     onPickDownloadFolder: () -> Unit,
 ) {
@@ -419,20 +468,6 @@ fun SettingsScreen(
                     )
                 }
                 GroupDivider()
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Auto-accept trusted offers", style = MaterialTheme.typography.bodyMedium)
-                    Switch(
-                        checked = settings.autoAcceptTrusted,
-                        onCheckedChange = { enabled -> onUpdateSettings { it.copy(autoAcceptTrusted = enabled) } },
-                    )
-                }
-                GroupDivider()
                 Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
                     PillButton(
                         label = if (settings.downloadTreeUri.isBlank()) "Select download folder" else "Change SAF download folder",
@@ -447,18 +482,12 @@ fun SettingsScreen(
         }
 
         item {
-            GroupedContainer {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text("Diagnostics", style = MaterialTheme.typography.titleMedium)
-                    Text("Device ID: ${settings.deviceId}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("Wi-Fi: ${diagnostics.wifiConnected} · mDNS: ${diagnostics.mDnsActive}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("Wi-Fi Direct API: ${diagnostics.wifiDirectSupported}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text("GallerySync v2.0.0 · Lossless GSYNC1 + SHA-256", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
+            Text(
+                text = "GallerySync v2.0.0 · Lossless SHA-256 verified",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 6.dp),
+            )
         }
     }
 }

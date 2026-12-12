@@ -476,6 +476,58 @@ def test_duplicate_files_skipped_on_chunked_unindexed_disk_and_outbox(tmp_path: 
         o2 = local.post("/api/outbox", content=existing_bytes, headers={"X-File-Name": "share.png"}).json()
         assert o1["file"].get("duplicate") is not True
         assert o2["file"]["duplicate"] is True
-        assert len(local.get("/api/outbox").json()["files"]) == 1
+        outbox_list = local.get("/api/outbox").json()["files"]
+        assert len(outbox_list) == 1
+        assert "sender_name" in outbox_list[0]
+
+
+def test_code_and_direct_pairing_and_file_download(tmp_path: Path) -> None:
+    app, save_dir, _, _ = _make_clients(tmp_path, pin="4455")
+    local = TestClient(app, client=("127.0.0.1", 50000))
+    remote = TestClient(app, client=("192.168.100.88", 50001))
+
+    sample = b"%PDF-1.4\nlossless-download-test\n"
+    pdf_dir = save_dir / "PDFs"
+    pdf_dir.mkdir(parents=True, exist_ok=True)
+    (pdf_dir / "invoice.pdf").write_bytes(sample)
+
+    with local, remote:
+        # 1. Pair using 6-digit code shown on laptop.
+        started = local.post("/api/devices/pair/start").json()
+        code = started["confirm_code"]
+        claimed = remote.post(
+            "/api/devices/pair/claim-by-code",
+            json={
+                "confirm_code": code,
+                "device_id": "galaxy-s25",
+                "display_name": "Galaxy S25",
+            },
+        )
+        assert claimed.status_code == 200
+        cdata = claimed.json()
+        assert cdata["status"] == "awaiting_approval"
+        assert local.post(f"/api/devices/pair/{cdata['pair_id']}/confirm", json={"approved": True}).status_code == 200
+        tok = remote.get(
+            f"/api/devices/pair/{cdata['pair_id']}/status",
+            params={"pair_secret": cdata["pair_secret"]},
+        ).json()["device_token"]
+        assert tok
+
+        # 2. Direct 1-tap pairing request initiated by Android peer.
+        req_pair = remote.post(
+            "/api/devices/pair/request",
+            json={"device_id": "tablet-01", "display_name": "Galaxy Tab"},
+        )
+        assert req_pair.status_code == 200
+        rdata = req_pair.json()
+        assert rdata["status"] == "awaiting_approval"
+        assert local.post(f"/api/devices/pair/{rdata['pair_id']}/confirm", json={"approved": True}).status_code == 200
+
+        # 3. Saved file download endpoint serves exact bytes and blocks path traversal.
+        dl = local.get("/api/files/download", params={"path": "PDFs/invoice.pdf"})
+        assert dl.status_code == 200
+        assert dl.content == sample
+        assert local.get("/api/files/download", params={"path": "../secret.txt"}).status_code == 403
+
 
 

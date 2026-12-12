@@ -228,10 +228,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         0,
                     )
                     val result = if (canTcp && parsedHost != null) {
-                        runCatching {
+                        val tcpAttempt = runCatching {
                             transferEngine.uploadOverTcp(
                                 host = parsedHost,
                                 port = curSettings.tcpPort,
+                                httpBaseUrl = targetUrl,
                                 token = token,
                                 pin = curSettings.pin,
                                 deviceId = curSettings.deviceId,
@@ -242,15 +243,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                 onProgress = { updated ->
                                     upsertTransfer(updated)
                                     val pct = (updated.progressFraction * 100).toInt()
-                                    TransferForegroundService.update(
-                                        getApplication(),
-                                        "Sending ${updated.filename}",
-                                        "$pct% · ${updated.transportUsed}",
-                                        pct,
-                                    )
+                                    if (curSettings.notificationsEnabled) {
+                                        TransferForegroundService.update(
+                                            getApplication(),
+                                            "Sending ${updated.filename}",
+                                            "$pct% · ${updated.transportUsed}",
+                                            pct,
+                                        )
+                                    }
                                 },
                             )
-                        }.getOrElse {
+                        }
+                        tcpAttempt.getOrElse { err ->
+                            val msg = err.message.orEmpty()
+                            val blockedByDecision = currentRecordState(initial.localId) in setOf(
+                                TransferState.PAUSED,
+                                TransferState.CANCELLED,
+                            ) || msg.contains("rejected", ignoreCase = true) ||
+                                msg.contains("cancelled", ignoreCase = true) ||
+                                msg.contains("Authentication", ignoreCase = true)
+                            if (blockedByDecision) throw err
                             transferEngine.uploadChunkedOverHttp(
                                 baseUrl = targetUrl,
                                 token = token,
@@ -275,6 +287,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     }
                     upsertTransfer(result)
+                    if (curSettings.notificationsEnabled && result.state == TransferState.COMPLETED) {
+                        TransferForegroundService.notifyCompletion(
+                            getApplication(),
+                            "Sent ${result.filename}",
+                            "SHA-256 verified · ${result.transportUsed}",
+                        )
+                    }
                 }.onFailure { err ->
                     val existing = _transfers.value.firstOrNull { it.localId == initial.localId } ?: initial
                     upsertTransfer(
@@ -324,6 +343,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         state = TransferState.COMPLETED,
                     )
                 )
+                if (_settings.value.notificationsEnabled) {
+                    TransferForegroundService.notifyCompletion(
+                        getApplication(),
+                        "Received ${stored.name}",
+                        "Saved to ${stored.category} · SHA-256 verified",
+                    )
+                }
                 refreshLocalFiles()
                 postMessage("Saved ${stored.name} (${stored.category})")
             }.onFailure { err ->
@@ -365,6 +391,117 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 upsertTransfer(active.copy(state = TransferState.FAILED, errorMessage = err.message ?: "Resume failed"))
             }
         }
+    }
+
+    fun requestDirectPairWithUrl(targetUrlInput: String, labelHint: String = "") {
+        val url = targetUrlInput.trim()
+        if (url.isBlank()) {
+            postMessage("Select or connect a laptop first.")
+            return
+        }
+        if (!NetworkDiscoveryManager.isUrlPermittedForMode(url, _settings.value.connectionMode)) {
+            postMessage("Blocked remote URL while Offline Direct mode is active.")
+            return
+        }
+        viewModelScope.launch {
+            runCatching {
+                val res = httpClient.requestDirectPairing(
+                    baseUrl = url,
+                    deviceId = _settings.value.deviceId,
+                    displayName = _settings.value.deviceName,
+                )
+                awaitPairingApproval(
+                    baseUrl = url,
+                    pairId = res.getString("pair_id"),
+                    secret = res.getString("pair_secret"),
+                    hostId = res.optString("host_device_id", res.getString("pair_id")),
+                    hostName = res.optString("host_device_name", labelHint.ifBlank { "Laptop" }),
+                    tcpPort = res.optInt("tcp_port", _settings.value.tcpPort),
+                    confirmCode = res.optString("confirm_code", ""),
+                )
+            }.onFailure { err ->
+                postMessage("Pairing error: ${err.message}")
+            }
+        }
+    }
+
+    fun pairWithCode(targetUrlInput: String, code: String) {
+        val url = targetUrlInput.trim()
+        val digits = code.filter { it.isDigit() }
+        if (url.isBlank()) {
+            postMessage("Connect or select a laptop first.")
+            return
+        }
+        if (digits.length != 6) {
+            postMessage("Enter the 6-digit pairing code shown on your laptop.")
+            return
+        }
+        viewModelScope.launch {
+            runCatching {
+                val res = httpClient.claimPairingByCode(
+                    baseUrl = url,
+                    confirmCode = digits,
+                    deviceId = _settings.value.deviceId,
+                    displayName = _settings.value.deviceName,
+                )
+                awaitPairingApproval(
+                    baseUrl = url,
+                    pairId = res.getString("pair_id"),
+                    secret = res.getString("pair_secret"),
+                    hostId = res.optString("host_device_id", res.getString("pair_id")),
+                    hostName = res.optString("host_device_name", "Laptop"),
+                    tcpPort = res.optInt("tcp_port", _settings.value.tcpPort),
+                    confirmCode = digits,
+                )
+            }.onFailure { err ->
+                postMessage("Pairing error: ${err.message}")
+            }
+        }
+    }
+
+    private suspend fun awaitPairingApproval(
+        baseUrl: String,
+        pairId: String,
+        secret: String,
+        hostId: String,
+        hostName: String,
+        tcpPort: Int,
+        confirmCode: String,
+    ) {
+        postMessage("Approve pairing code $confirmCode on $hostName...")
+        repeat(35) {
+            delay(1500)
+            val st = httpClient.pollPairingStatus(baseUrl, pairId, secret)
+            when (st.optString("status")) {
+                "approved" -> {
+                    val token = st.optString("device_token", "")
+                    val tcpHost = runCatching { URI(baseUrl).host ?: "" }.getOrDefault("")
+                    val paired = PairedDevice(
+                        deviceId = hostId,
+                        displayName = hostName,
+                        platform = "windows",
+                        hostUrl = baseUrl,
+                        tcpHost = tcpHost,
+                        tcpPort = tcpPort,
+                        token = token,
+                        trusted = true,
+                    )
+                    val updated = _pairedDevices.value.filterNot { it.deviceId == hostId } + paired
+                    _pairedDevices.value = updated
+                    securityStore.savePairedDevices(updated)
+                    _selectedTargetUrl.value = baseUrl
+                    updateSettings { it.copy(serverUrl = baseUrl, tcpPort = tcpPort) }
+                    postMessage("Paired with $hostName")
+                    refreshRemoteState()
+                    return
+                }
+                "rejected", "expired" -> {
+                    postMessage("Pairing ${st.optString("status")} by $hostName.")
+                    return
+                }
+            }
+        }
+        postMessage("Pairing timed out waiting for approval on $hostName.")
     }
 
     fun pairWithQrUri(qrUriOrJson: String) {

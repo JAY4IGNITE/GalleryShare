@@ -10,7 +10,7 @@
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/icon-192.png" />
-  <link rel="stylesheet" href="/static/styles.css?v=15" />
+  <link rel="stylesheet" href="/static/styles.css?v=16" />
   <title>GallerySync</title>
 </head>
 <body>
@@ -150,7 +150,7 @@
         <div class="btn-row" style="margin-top:10px;">
           <button id="mobileClipboardSendBtn" class="btn btn-secondary btn-sm" type="button">Share Text</button>
         </div>
-        <ul id="mobileClipboardList" class="compact-list" style="margin-top:12px;"></ul>
+        <ul id="mobileClipboardList" class="compact-list hidden"></ul>
       </section>
     </main>
 
@@ -184,7 +184,7 @@
           </div>
 
           <div class="btn-row" style="justify-content:center; margin-bottom:12px;">
-            <button id="startPairBtn" class="btn btn-tinted btn-sm" type="button">Pair Native App QR</button>
+            <button id="startPairBtn" class="btn btn-tinted btn-sm" type="button">Pair Phone (Code &amp; QR)</button>
             <button id="showBrowserQrBtn" class="btn btn-plain btn-sm hidden" type="button">Show Browser QR</button>
           </div>
 
@@ -266,34 +266,39 @@
                 <input id="pinConfigInput" type="text" placeholder="Optional — required for remote tunnel" autocomplete="off" />
               </div>
 
-              <div class="field-grid-2">
-                <div class="field-block">
-                  <label class="field-label" for="maxBatchInput">Max files / batch</label>
-                  <input id="maxBatchInput" class="tabular" type="number" min="1" max="5000" step="1" required />
-                </div>
-                <div class="field-block">
-                  <label class="field-label" for="maxFileMbInput">Max file size (MB)</label>
-                  <input id="maxFileMbInput" class="tabular" type="number" min="1" max="20480" step="1" required />
-                </div>
-              </div>
+              <details class="advanced-panel">
+                <summary class="advanced-summary">Transfer limits &amp; chunking</summary>
+                <div class="advanced-body">
+                  <div class="field-grid-2">
+                    <div class="field-block">
+                      <label class="field-label" for="maxBatchInput">Max files / batch</label>
+                      <input id="maxBatchInput" class="tabular" type="number" min="1" max="5000" step="1" required />
+                    </div>
+                    <div class="field-block">
+                      <label class="field-label" for="maxFileMbInput">Max file size (MB)</label>
+                      <input id="maxFileMbInput" class="tabular" type="number" min="1" max="20480" step="1" required />
+                    </div>
+                  </div>
 
-              <div class="field-grid-2">
-                <div class="field-block">
-                  <label class="field-label" for="chunkSizeSelect">Chunk size (MB)</label>
-                  <select id="chunkSizeSelect">
-                    <option value="1">1 MB (unstable Wi-Fi)</option>
-                    <option value="2" selected>2 MB (recommended)</option>
-                    <option value="4">4 MB (fast LAN / USB)</option>
-                  </select>
+                  <div class="field-grid-2">
+                    <div class="field-block">
+                      <label class="field-label" for="chunkSizeSelect">Chunk size (MB)</label>
+                      <select id="chunkSizeSelect">
+                        <option value="1">1 MB (unstable Wi-Fi)</option>
+                        <option value="2" selected>2 MB (recommended)</option>
+                        <option value="4">4 MB (fast LAN / USB)</option>
+                      </select>
+                    </div>
+                    <div class="field-block">
+                      <label class="field-label" for="autoAcceptInput">Trusted auto-accept</label>
+                      <select id="autoAcceptInput">
+                        <option value="false">Ask on each transfer</option>
+                        <option value="true">Allow trusted devices</option>
+                      </select>
+                    </div>
+                  </div>
                 </div>
-                <div class="field-block">
-                  <label class="field-label" for="autoAcceptInput">Trusted auto-accept</label>
-                  <select id="autoAcceptInput">
-                    <option value="false">Ask on each transfer</option>
-                    <option value="true">Allow trusted devices</option>
-                  </select>
-                </div>
-              </div>
+              </details>
 
               <div class="btn-row form-actions">
                 <button id="saveConfigBtn" class="btn btn-primary" type="submit">Save Changes</button>
@@ -344,26 +349,29 @@
         <article class="surface-card">
           <div class="queue-header">
             <div>
-              <h2>Devices &amp; discovery</h2>
-              <p id="discoverySummary" class="card-desc">mDNS &amp; paired devices on local network</p>
+              <h2>Devices</h2>
+              <p id="discoverySummary" class="card-desc">Scanning local network</p>
             </div>
             <button id="refreshDevicesBtn" class="btn btn-plain btn-sm" type="button">Refresh</button>
           </div>
-          <ul id="nearbyDevicesList" class="compact-list" style="margin-bottom:10px;"></ul>
-          <ul id="trustedDevicesList" class="compact-list"></ul>
+          <ul id="nearbyDevicesList" class="compact-list hidden" style="margin-bottom:8px;"></ul>
+          <ul id="trustedDevicesList" class="compact-list hidden"></ul>
           <div id="devicesEmpty" class="empty-state compact-empty">
             <div class="empty-title">No paired devices yet</div>
-            <div class="empty-sub">Tap Pair Native App QR above to trust an Android phone.</div>
+            <div class="empty-sub">Tap Pair Phone above or Pair from the Android app.</div>
           </div>
         </article>
 
         <article class="surface-card">
           <div class="queue-header">
             <div>
-              <h2>Clipboard sync</h2>
-              <p class="card-desc">Manually share URLs, code snippets, or text across devices.</p>
+              <h2>Clipboard</h2>
+              <p class="card-desc">Share URLs, snippets, or text manually across devices.</p>
             </div>
-            <button id="refreshClipboardBtn" class="btn btn-plain btn-sm" type="button">Refresh</button>
+            <div class="btn-row">
+              <button id="clearClipboardBtn" class="btn btn-plain btn-sm hidden" type="button">Clear</button>
+              <button id="refreshClipboardBtn" class="btn btn-plain btn-sm" type="button">Refresh</button>
+            </div>
           </div>
           <div class="field-block">
             <textarea id="clipboardInput" class="textarea-input" placeholder="Paste text, link, or code snippet to share..."></textarea>
@@ -371,7 +379,7 @@
           <div class="btn-row" style="margin-top:10px;">
             <button id="clipboardSendBtn" class="btn btn-primary btn-sm" type="button">Share Snippet</button>
           </div>
-          <ul id="clipboardList" class="compact-list" style="margin-top:12px;"></ul>
+          <ul id="clipboardList" class="compact-list hidden" style="margin-top:12px;"></ul>
         </article>
       </div>
 
@@ -425,11 +433,12 @@
                 <th>Name</th>
                 <th>Size</th>
                 <th>Date modified</th>
+                <th class="actions-head"></th>
               </tr>
             </thead>
             <tbody id="recentFilesBody">
               <tr>
-                <td colspan="3">
+                <td colspan="4">
                   <div class="empty-state">
                     <svg class="icon empty-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><circle cx="8.75" cy="9.5" r="1.25"/><path d="m4.5 16.5 4.25-4.25a1.5 1.5 0 0 1 2.12 0L13.5 14.9l1.88-1.88a1.5 1.5 0 0 1 2.12 0L19.5 15"/></svg>
                     <div class="empty-title">No transfers yet</div>
@@ -445,6 +454,6 @@
   </div>
 
   <script src="/static/sha256.js?v=9" defer></script>
-  <script src="/static/app.js?v=12" defer></script>
+  <script src="/static/app.js?v=13" defer></script>
 </body>
 </html>

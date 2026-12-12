@@ -135,6 +135,66 @@ class PairingManager:
         sess.status = "awaiting_approval"
         return sess
 
+    def claim_by_code(
+        self,
+        *,
+        confirm_code: str,
+        device_id: str,
+        display_name: str,
+        platform: str,
+        app_version: str,
+        capabilities: list[str],
+        peer_ip: str,
+    ) -> PairingSession:
+        clean_code = "".join(ch for ch in (confirm_code or "") if ch.isdigit())
+        if len(clean_code) != 6:
+            raise ValueError("Enter a valid 6-digit pairing code")
+        self.cleanup_expired()
+        for sess in self._sessions.values():
+            if not sess.is_expired() and sess.status == "awaiting_peer" and hmac.compare_digest(sess.confirm_code, clean_code):
+                sess.peer_device_id = device_id
+                sess.peer_display_name = display_name
+                sess.peer_platform = platform
+                sess.peer_app_version = app_version
+                sess.peer_capabilities = list(capabilities)
+                sess.peer_ip = peer_ip
+                sess.status = "awaiting_approval"
+                return sess
+        raise ValueError("Pairing code not found or expired")
+
+    def create_peer_initiated_session(
+        self,
+        *,
+        device_id: str,
+        display_name: str,
+        platform: str,
+        app_version: str,
+        capabilities: list[str],
+        peer_ip: str,
+        ttl_sec: int = 180,
+    ) -> PairingSession:
+        self.cleanup_expired()
+        pair_id = secrets.token_hex(8)
+        pair_secret = secrets.token_urlsafe(18)
+        confirm_code = f"{secrets.randbelow(1000000):06d}"
+        now = time.time()
+        sess = PairingSession(
+            pair_id=pair_id,
+            pair_secret=pair_secret,
+            confirm_code=confirm_code,
+            created_at=now,
+            expires_at=now + ttl_sec,
+            status="awaiting_approval",
+            peer_device_id=device_id,
+            peer_display_name=display_name,
+            peer_platform=platform,
+            peer_app_version=app_version,
+            peer_capabilities=list(capabilities),
+            peer_ip=peer_ip,
+        )
+        self._sessions[pair_id] = sess
+        return sess
+
     def resolve_session(self, pair_id: str, approved: bool, token: str = "") -> PairingSession:
         sess = self._sessions.get(pair_id)
         if not sess or sess.is_expired():

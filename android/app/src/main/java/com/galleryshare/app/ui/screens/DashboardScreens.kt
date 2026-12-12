@@ -101,6 +101,8 @@ fun HomeScreen(
     onNavigateSend: () -> Unit,
     onNavigateReceive: () -> Unit,
     onNavigateNearby: () -> Unit,
+    onNavigateQueue: () -> Unit,
+    onNavigateFiles: () -> Unit,
     onRefreshConnection: () -> Unit,
     onSendClipboard: (String) -> Unit,
 ) {
@@ -216,16 +218,25 @@ fun HomeScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .clickable { onNavigateQueue() }
                         .padding(horizontal = 18.dp, vertical = 14.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text("Active transfers", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                    Text(
-                        "$activeCount / ${transfers.size}",
-                        style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            "$activeCount / ${transfers.size}",
+                            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Icon(
+                            painter = painterResource(R.drawable.ic_chevron_right),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
 
                 GroupDivider()
@@ -233,16 +244,25 @@ fun HomeScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .clickable { onNavigateFiles() }
                         .padding(horizontal = 18.dp, vertical = 14.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text("Local vault", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                    Text(
-                        "${localFiles.size} files · ${formatByteCount(totalStoredBytes)}",
-                        style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            "${localFiles.size} files · ${formatByteCount(totalStoredBytes)}",
+                            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Icon(
+                            painter = painterResource(R.drawable.ic_chevron_right),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
             }
         }
@@ -550,10 +570,18 @@ fun ReceiveScreen(
 @Composable
 fun NearbyScreen(
     peers: List<PeerDevice>,
+    pairedDevices: List<PairedDevice>,
     diagnostics: DiscoveryDiagnostics,
     onRefreshDiscovery: () -> Unit,
     onSelectPeer: (PeerDevice) -> Unit,
+    onPairPeer: (PeerDevice) -> Unit,
 ) {
+    val statusSubtitle = when {
+        diagnostics.hotspotLikelyActive -> "Hotspot active · ${peers.size} device(s) found"
+        diagnostics.wifiConnected -> "Wi-Fi connected · ${peers.size} device(s) found"
+        else -> "Not on Wi-Fi · Connect to the same network or hotspot"
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 104.dp),
@@ -565,7 +593,12 @@ fun NearbyScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                NavigationTitle(title = "Nearby devices")
+                NavigationTitle(
+                    title = "Nearby devices",
+                    subtitle = statusSubtitle,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(12.dp))
                 CompactTonalPill(
                     label = "Scan",
                     icon = painterResource(R.drawable.ic_action_refresh),
@@ -574,56 +607,29 @@ fun NearbyScreen(
             }
         }
 
-        item {
-            GroupedContainer {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text("mDNS service", style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        if (diagnostics.mDnsActive) "Active" else "Standby",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                GroupDivider()
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text("Wi-Fi / Hotspot", style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        if (diagnostics.hotspotLikelyActive) "Hotspot active" else if (diagnostics.wifiConnected) "Wi-Fi connected" else "Offline",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                GroupDivider()
-                Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp)) {
-                    Text("Wi-Fi Direct", style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        diagnostics.wifiDirectNote,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-
         if (peers.isEmpty()) {
             item {
                 TranslucentCard {
-                    Text("No mDNS devices found yet", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "Join the same Wi-Fi or Hotspot, or enter your laptop URL under Send / Settings.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        TonalFileGlyph(painter = painterResource(R.drawable.ic_nav_nearby))
+                        Text("No laptops found nearby", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Ensure GallerySync is open on your laptop on the same Wi-Fi or Hotspot, or enter its URL in Settings.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         } else {
             items(peers, key = { it.deviceId }) { peer ->
+                val isPaired = pairedDevices.any {
+                    it.trusted && (it.deviceId == peer.deviceId || it.hostUrl == peer.httpBaseUrl)
+                }
                 TranslucentCard(radius = 20.dp, padding = PaddingValues(14.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -654,7 +660,24 @@ fun NearbyScreen(
                                 )
                             }
                         }
-                        Spacer(Modifier.width(8.dp))
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (isPaired) {
+                            StatusBadge(
+                                text = "Trusted",
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                        } else {
+                            CompactTonalPill(
+                                label = "Pair",
+                                onClick = { onPairPeer(peer) },
+                            )
+                        }
                         CompactTonalPill(
                             label = "Connect",
                             onClick = { onSelectPeer(peer) },

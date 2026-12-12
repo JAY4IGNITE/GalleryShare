@@ -312,6 +312,8 @@ private fun GalleryShareApp(viewModel: MainViewModel) {
                         onNavigateSend = { navController.navigate("send") },
                         onNavigateReceive = { navController.navigate("receive") },
                         onNavigateNearby = { navController.navigate("nearby") },
+                        onNavigateQueue = { navController.navigate("transfers") },
+                        onNavigateFiles = { navController.navigate("files") },
                         onRefreshConnection = { viewModel.refreshRemoteState() },
                         onSendClipboard = { viewModel.sendClipboardSnippet(it) },
                     )
@@ -343,11 +345,15 @@ private fun GalleryShareApp(viewModel: MainViewModel) {
                 composable("nearby") {
                     NearbyScreen(
                         peers = nearbyPeers,
+                        pairedDevices = pairedDevices,
                         diagnostics = diagnostics,
                         onRefreshDiscovery = { viewModel.discoveryManager.startDiscovery() },
                         onSelectPeer = { peer ->
                             viewModel.selectPeer(peer)
                             navController.navigate("home") { launchSingleTop = true }
+                        },
+                        onPairPeer = { peer ->
+                            viewModel.requestDirectPairWithUrl(peer.httpBaseUrl, peer.displayName)
                         },
                     )
                 }
@@ -375,6 +381,9 @@ private fun GalleryShareApp(viewModel: MainViewModel) {
                 composable("devices") {
                     DevicesScreen(
                         pairedDevices = pairedDevices,
+                        activeTargetUrl = targetUrl,
+                        onRequestDirectPair = { url -> viewModel.requestDirectPairWithUrl(url) },
+                        onPairWithCode = { url, code -> viewModel.pairWithCode(url, code) },
                         onPairWithQrPayload = { viewModel.pairWithQrUri(it) },
                         onSelectDevice = {
                             viewModel.selectPairedDevice(it)
@@ -387,7 +396,6 @@ private fun GalleryShareApp(viewModel: MainViewModel) {
                 composable("settings") {
                     SettingsScreen(
                         settings = settings,
-                        diagnostics = diagnostics,
                         onUpdateSettings = { viewModel.updateSettings(it) },
                         onPickDownloadFolder = { pickDownloadFolderLauncher.launch(null) },
                     )

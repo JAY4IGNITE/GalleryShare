@@ -315,7 +315,10 @@ def create_app(
         primary_url = urls[0]["url"] if urls else f"http://127.0.0.1:{cfg.port}"
         stats = scan_folder_stats(save_dir)
         authenticated, _ = authenticate_caller(request)
-        all_outbox = app.state.outbox.list_files()
+        all_outbox = [
+            {**item, "sender_name": cfg.device_name}
+            for item in app.state.outbox.list_files()
+        ]
         pending_approvals = [
             t for t in app.state.transfer_manager.list_transfers()
             if t["status"] == TransferStatus.PENDING_APPROVAL
@@ -389,7 +392,32 @@ def create_app(
     @app.get("/api/outbox")
     async def list_outbox(request: Request) -> JSONResponse:
         ensure_auth(request)
-        return JSONResponse({"files": app.state.outbox.list_files()})
+        cfg: AppConfig = app.state.config
+        files = [{**item, "sender_name": cfg.device_name} for item in app.state.outbox.list_files()]
+        return JSONResponse({"files": files})
+
+    @app.get("/api/files/download")
+    async def download_saved_file(path: str, request: Request) -> FileResponse:
+        ensure_auth(request)
+        cfg: AppConfig = app.state.config
+        base_dir = Path(cfg.save_dir).expanduser().resolve()
+        rel = (path or "").replace("\\", "/").lstrip("/")
+        if not rel:
+            raise HTTPException(status_code=400, detail="Missing file path")
+        target = (base_dir / rel).resolve()
+        if target == base_dir or base_dir not in target.parents:
+            raise HTTPException(status_code=403, detail="Invalid file path")
+        rel_parts = target.relative_to(base_dir).parts
+        if any(part.startswith(".") or part == "Outbox" for part in rel_parts):
+            raise HTTPException(status_code=403, detail="Restricted file path")
+        if not target.is_file():
+            raise HTTPException(status_code=404, detail="File not found")
+        return FileResponse(
+            target,
+            filename=target.name,
+            media_type="application/octet-stream",
+            headers={"Cache-Control": "no-store"},
+        )
 
     @app.post("/api/outbox")
     async def add_to_outbox(request: Request) -> JSONResponse:

@@ -155,12 +155,31 @@ class HttpSyncClient {
                                 sizeBytes = obj.getLong("size"),
                                 kind = obj.optString("kind", "FILE"),
                                 sharedAt = obj.optString("shared_at", ""),
+                                senderName = obj.optString("sender_name", "Laptop"),
                             )
                         )
                     }
                 }
             }
         }
+
+    suspend fun getTransferStatus(
+        baseUrl: String,
+        transferId: String,
+        token: String,
+        pin: String,
+    ): JSONObject = withContext(Dispatchers.IO) {
+        val req = Request.Builder()
+            .url("${baseUrl.trimEnd('/')}/api/transfers/$transferId")
+            .withAuth(token, pin)
+            .get()
+            .build()
+        client.newCall(req).execute().use { res ->
+            val body = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw IllegalStateException(extractDetail(body, res.code))
+            JSONObject(body)
+        }
+    }
 
     suspend fun <T> streamDownloadOutbox(
         baseUrl: String,
@@ -223,6 +242,52 @@ class HttpSyncClient {
                 JSONObject(body)
             }
         }
+
+    suspend fun claimPairingByCode(
+        baseUrl: String,
+        confirmCode: String,
+        deviceId: String,
+        displayName: String,
+    ): JSONObject = withContext(Dispatchers.IO) {
+        val payload = JSONObject().apply {
+            put("confirm_code", confirmCode)
+            put("device_id", deviceId)
+            put("display_name", displayName)
+            put("platform", "android")
+            put("app_version", "2.0.0")
+        }
+        val req = Request.Builder()
+            .url("${baseUrl.trimEnd('/')}/api/devices/pair/claim-by-code")
+            .post(payload.toString().toRequestBody(jsonType))
+            .build()
+        client.newCall(req).execute().use { res ->
+            val body = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw IllegalStateException(extractDetail(body, res.code))
+            JSONObject(body)
+        }
+    }
+
+    suspend fun requestDirectPairing(
+        baseUrl: String,
+        deviceId: String,
+        displayName: String,
+    ): JSONObject = withContext(Dispatchers.IO) {
+        val payload = JSONObject().apply {
+            put("device_id", deviceId)
+            put("display_name", displayName)
+            put("platform", "android")
+            put("app_version", "2.0.0")
+        }
+        val req = Request.Builder()
+            .url("${baseUrl.trimEnd('/')}/api/devices/pair/request")
+            .post(payload.toString().toRequestBody(jsonType))
+            .build()
+        client.newCall(req).execute().use { res ->
+            val body = res.body?.string().orEmpty()
+            if (!res.isSuccessful) throw IllegalStateException(extractDetail(body, res.code))
+            JSONObject(body)
+        }
+    }
 
     suspend fun fetchClipboard(baseUrl: String, token: String, pin: String): List<ClipboardSnippet> =
         withContext(Dispatchers.IO) {

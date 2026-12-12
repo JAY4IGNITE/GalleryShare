@@ -2,9 +2,9 @@ const MAX_THUMBNAIL_PREVIEWS = 60;
 
 const MODE_GUIDANCE = {
   offline_direct:
-    "Offline Direct mode: cloud & Cloudflare Tunnel disabled. Connect phone to laptop Wi-Fi Hotspot (192.168.137.x) or Wi-Fi Direct, then scan the QR.",
+    "Offline Direct mode: cloud & Cloudflare Tunnel disabled. Connect phone to your laptop Wi-Fi Hotspot (192.168.137.x), then scan the QR or connect from Android.",
   local_network:
-    "Local Wi-Fi mode: direct transfers over the same router without cloud relay.",
+    "Local Wi-Fi mode: direct lossless transfers over the same router without cloud relay.",
   remote_tunnel:
     "Remote Tunnel mode: encrypted HTTPS access across networks via Cloudflare Tunnel (Upload PIN required).",
 };
@@ -106,6 +106,7 @@ const el = {
   clipboardInput: document.getElementById("clipboardInput"),
   clipboardSendBtn: document.getElementById("clipboardSendBtn"),
   refreshClipboardBtn: document.getElementById("refreshClipboardBtn"),
+  clearClipboardBtn: document.getElementById("clearClipboardBtn"),
   clipboardList: document.getElementById("clipboardList"),
   serverTransfersCard: document.getElementById("serverTransfersCard"),
   serverTransfersList: document.getElementById("serverTransfersList"),
@@ -124,7 +125,7 @@ const el = {
 
 const EMPTY_FILES_HTML = `
   <tr>
-    <td colspan="3">
+    <td colspan="4">
       <div class="empty-state">
         <svg class="icon empty-icon" viewBox="0 0 24 24" aria-hidden="true">
           <rect x="3.5" y="4.5" width="17" height="15" rx="3"/>
@@ -420,13 +421,14 @@ async function fetchDevices() {
     const devices = data.devices || [];
     const pendingPairings = data.pending_pairings || [];
 
+    const pendingApprovals = pendingPairings.filter((p) => p.status === "awaiting_approval");
     el.discoverySummary.textContent = data.mdns_active
-      ? `mDNS active · ${nearby.length} nearby · ${devices.length} paired`
+      ? `Scanning Wi-Fi · ${nearby.length} nearby · ${devices.length} paired`
       : `${devices.length} paired device(s)`;
 
-    el.pendingPairingsList.classList.toggle("hidden", pendingPairings.length === 0);
+    el.pendingPairingsList.classList.toggle("hidden", pendingApprovals.length === 0);
     el.pendingPairingsList.innerHTML = "";
-    for (const pair of pendingPairings) {
+    for (const pair of pendingApprovals) {
       const li = document.createElement("li");
       li.className = "entity-row approval-banner";
       li.innerHTML = `
@@ -468,6 +470,7 @@ async function fetchDevices() {
       el.pendingPairingsList.appendChild(li);
     }
 
+    el.nearbyDevicesList.classList.toggle("hidden", nearby.length === 0);
     el.nearbyDevicesList.innerHTML = "";
     for (const peer of nearby) {
       const li = document.createElement("li");
@@ -482,6 +485,7 @@ async function fetchDevices() {
       el.nearbyDevicesList.appendChild(li);
     }
 
+    el.trustedDevicesList.classList.toggle("hidden", devices.length === 0);
     el.trustedDevicesList.innerHTML = "";
     for (const dev of devices) {
       const li = document.createElement("li");
@@ -551,14 +555,20 @@ async function fetchClipboard() {
     const entries = data.entries || [];
     const targetList = state.mode === "laptop" ? el.clipboardList : el.mobileClipboardList;
     if (!targetList) return;
+    targetList.classList.toggle("hidden", entries.length === 0);
+    if (el.clearClipboardBtn) {
+      el.clearClipboardBtn.classList.toggle("hidden", entries.length === 0);
+    }
     targetList.innerHTML = "";
     for (const entry of entries) {
+      const sender = entry.source_device_name || entry.source_device || "Device";
+      const created = entry.created_at ? new Date(entry.created_at * 1000).toLocaleTimeString() : "";
       const li = document.createElement("li");
       li.className = "entity-row";
       li.innerHTML = `
         <div class="entity-main">
           <div class="entity-title">${escapeHtml(entry.text)}</div>
-          <div class="entity-sub">${escapeHtml(entry.source_device || "Device")} · ${new Date(entry.created_at).toLocaleTimeString()}</div>
+          <div class="entity-sub">${escapeHtml(sender)}${created ? ` · ${escapeHtml(created)}` : ""}</div>
         </div>
       `;
       const actions = document.createElement("div");
@@ -708,7 +718,7 @@ async function fetchInfo() {
     state.info = info;
 
     el.connStatus.classList.remove("offline");
-    el.connStatusText.textContent = info.mdns_active ? "Connected · mDNS" : "Connected";
+    el.connStatusText.textContent = info.is_local ? "Ready on Wi-Fi" : "Connected";
 
     if (state.mode === null) {
       applyDeviceMode(Boolean(info.is_local));
@@ -810,7 +820,8 @@ async function fetchInfo() {
       el.recentFilesBody.innerHTML = info.recent_files
         .map((f) => {
           const dt = new Date(f.modified_at).toLocaleString();
-          return `<tr><td class="mono">${escapeHtml(f.name)}</td><td class="tabular">${formatBytes(f.size)}</td><td class="tabular">${escapeHtml(dt)}</td></tr>`;
+          const dlHref = `/api/files/download?path=${encodeURIComponent(f.name)}`;
+          return `<tr><td class="mono">${escapeHtml(f.name)}</td><td class="tabular">${formatBytes(f.size)}</td><td class="tabular">${escapeHtml(dt)}</td><td class="actions-col"><a class="btn btn-secondary btn-xs" href="${dlHref}" download>Save</a></td></tr>`;
         })
         .join("");
     }
@@ -1562,10 +1573,13 @@ if (el.refreshDevicesBtn) {
 async function sendClipboardText(inputEl) {
   const text = (inputEl.value || "").trim();
   if (!text) return;
+  const senderName = (state.info && state.info.is_local)
+    ? (state.info.device_name || "Laptop")
+    : "Mobile Browser";
   const res = await fetch("/api/clipboard", {
     method: "POST",
     headers: authHeaders({ "Content-Type": "application/json" }),
-    body: JSON.stringify({ text }),
+    body: JSON.stringify({ text, source_device_name: senderName }),
   });
   if (res.ok) {
     inputEl.value = "";
@@ -1578,6 +1592,12 @@ if (el.clipboardSendBtn) {
 }
 if (el.refreshClipboardBtn) {
   el.refreshClipboardBtn.addEventListener("click", () => fetchClipboard());
+}
+if (el.clearClipboardBtn) {
+  el.clearClipboardBtn.addEventListener("click", async () => {
+    const res = await fetch("/api/clipboard", { method: "DELETE" });
+    if (res.ok) await fetchClipboard();
+  });
 }
 if (el.mobileClipboardSendBtn) {
   el.mobileClipboardSendBtn.addEventListener("click", () => sendClipboardText(el.mobileClipboardInput));
