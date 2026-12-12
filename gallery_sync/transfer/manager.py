@@ -16,6 +16,7 @@ from fastapi import HTTPException
 from ..config import VALID_CHUNK_SIZES_MB, AppConfig
 from ..storage import (
     ensure_sufficient_disk_space,
+    find_existing_duplicate,
     resolve_target_directory,
     sanitize_filename,
     save_hash_index,
@@ -195,10 +196,12 @@ class TransferManager:
                     self._broadcast("transfer_resumed", existing)
                 return self.serialize_manifest(existing)
 
-        # Check deduplication index if identical content already stored.
-        index_key = f"{base_dir}::{clean_sha}"
-        existing_rel = self._hash_index.get(index_key)
-        if existing_rel and (base_dir / existing_rel).is_file():
+        # Check deduplication index and unindexed existing files if identical content already exists.
+        async with self._index_lock:
+            existing_rel = find_existing_duplicate(
+                base_dir, self._hash_index, self._index_path, clean_sha, original_size
+            )
+        if existing_rel:
             tid = transfer_id or uuid.uuid4().hex
             dup_manifest = TransferManifest(
                 transfer_id=tid,
@@ -329,8 +332,14 @@ class TransferManager:
 
             async with self._index_lock:
                 index_key = f"{base_dir}::{manifest.expected_sha256}"
-                existing_rel = self._hash_index.get(index_key)
-                if existing_rel and (base_dir / existing_rel).is_file():
+                existing_rel = find_existing_duplicate(
+                    base_dir,
+                    self._hash_index,
+                    self._index_path,
+                    manifest.expected_sha256,
+                    manifest.original_size,
+                )
+                if existing_rel:
                     self._part_path(transfer_id).unlink(missing_ok=True)
                     manifest.status = TransferStatus.COMPLETED
                     manifest.saved_relative_path = existing_rel
@@ -338,7 +347,9 @@ class TransferManager:
                     manifest.updated_at = time.time()
                     manifest.save(self._manifest_path(transfer_id))
                     self._broadcast("transfer_completed", manifest)
-                    return self.serialize_manifest(manifest)
+                    result = self.serialize_manifest(manifest)
+                    result["duplicate"] = True
+                    return result
 
                 dest_path = unique_destination_path(target_dir, manifest.filename)
                 try:

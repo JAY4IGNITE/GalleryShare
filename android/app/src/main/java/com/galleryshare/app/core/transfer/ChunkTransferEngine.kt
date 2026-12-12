@@ -82,6 +82,7 @@ class ChunkTransferEngine(
                 bytesTransferred = exactSize,
                 verifiedSha256 = initJson.optString("verified_sha256", fullSha),
                 state = TransferState.COMPLETED,
+                transportUsed = if (initJson.optBoolean("duplicate", false)) "Duplicate skipped" else current.transportUsed,
                 speedBps = 0.0,
                 etaSeconds = 0.0,
             )

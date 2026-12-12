@@ -43,6 +43,7 @@ from .storage import (
     atomic_replace,
     category_folder_name,
     cleanup_orphaned_temp_files,
+    find_existing_duplicate,
     get_disk_space_info,
     load_hash_index,
     sanitize_filename,
@@ -599,8 +600,10 @@ def create_app(
 
         async with app.state.upload_lock:
             hash_index: dict[str, str] = app.state.hash_index
-            existing_rel = hash_index.get(index_key)
-            if existing_rel and (base_dir / existing_rel).exists():
+            existing_rel = find_existing_duplicate(
+                base_dir, hash_index, app.state.index_path, digest, total_bytes
+            )
+            if existing_rel:
                 tmp_path.unlink(missing_ok=True)
                 return JSONResponse(
                     {

@@ -425,3 +425,57 @@ def test_onedrive_transient_permission_error_resilience(tmp_path: Path, monkeypa
         assert (save_dir / "PDFs" / "locked.pdf").read_bytes() == payload
 
 
+def test_duplicate_files_skipped_on_chunked_unindexed_disk_and_outbox(tmp_path: Path) -> None:
+    app, save_dir, _, _ = _make_clients(tmp_path)
+    existing_bytes = b"already-on-disk-photo-bytes" * 400
+    existing_sha = compute_bytes_sha256(existing_bytes)
+
+    # Pre-populate a file directly on disk before any .sync_index.json entry exists.
+    images_dir = save_dir / "Images"
+    images_dir.mkdir(parents=True, exist_ok=True)
+    (images_dir / "existing.png").write_bytes(existing_bytes)
+
+    different_bytes = b"same-name-but-different-contents"
+    different_sha = compute_bytes_sha256(different_bytes)
+
+    with TestClient(app, client=("127.0.0.1", 50000)) as local:
+        # 1. Chunked upload of identical bytes (even under another filename) must skip as duplicate.
+        dup_res = local.post(
+            "/api/transfers",
+            json={
+                "filename": "copy_from_phone.png",
+                "original_size": len(existing_bytes),
+                "expected_sha256": existing_sha,
+            },
+        )
+        assert dup_res.status_code == 200
+        dup_data = dup_res.json()
+        assert dup_data["duplicate"] is True
+        assert dup_data["status"] == "completed"
+        assert dup_data["saved_relative_path"] == "Images/existing.png"
+        assert not (images_dir / "copy_from_phone.png").exists()
+
+        # 2. Same filename with different bytes must NOT be skipped; safely renamed instead.
+        new_res = local.post(
+            "/api/transfers",
+            json={
+                "filename": "existing.png",
+                "original_size": len(different_bytes),
+                "expected_sha256": different_sha,
+            },
+        )
+        assert new_res.status_code == 200
+        assert new_res.json().get("duplicate") is not True
+        tid = new_res.json()["transfer_id"]
+        assert local.put(f"/api/transfers/{tid}/chunks/0", content=different_bytes).status_code == 200
+        assert local.post(f"/api/transfers/{tid}/finalize").status_code == 200
+        assert (images_dir / "existing (1).png").read_bytes() == different_bytes
+
+        # 3. Outbox (Send to phone) also skips duplicate content without storing twice.
+        o1 = local.post("/api/outbox", content=existing_bytes, headers={"X-File-Name": "share.png"}).json()
+        o2 = local.post("/api/outbox", content=existing_bytes, headers={"X-File-Name": "share.png"}).json()
+        assert o1["file"].get("duplicate") is not True
+        assert o2["file"]["duplicate"] is True
+        assert len(local.get("/api/outbox").json()["files"]) == 1
+
+

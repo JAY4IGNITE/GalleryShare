@@ -1125,6 +1125,19 @@ async function startUpload(item) {
     let manifest = initData;
     item.transferId = manifest.transfer_id;
 
+    if (manifest.duplicate || manifest.status === "completed") {
+      item.loaded = item.file.size;
+      item.speedBps = 0;
+      item.savedName = manifest.saved_relative_path || manifest.filename || item.file.name;
+      item.status = "duplicate";
+      item.message = "Already exists (skipped)";
+      if (state.queue.length > MAX_THUMBNAIL_PREVIEWS) {
+        releaseItemThumbnail(item);
+      }
+      scheduleInfoRefresh();
+      return;
+    }
+
     if (manifest.status === "pending_approval") {
       item.status = "pending_approval";
       item.message = "Waiting for receiver approval";
@@ -1191,9 +1204,14 @@ async function startUpload(item) {
 
     item.loaded = item.file.size;
     item.speedBps = 0;
-    item.savedName = finData.filename || item.file.name;
-    item.status = "saved";
-    item.message = "Lossless original";
+    item.savedName = finData.saved_relative_path || finData.filename || item.file.name;
+    if (finData.duplicate) {
+      item.status = "duplicate";
+      item.message = "Already exists (skipped)";
+    } else {
+      item.status = "saved";
+      item.message = "Lossless original";
+    }
 
     if (state.queue.length > MAX_THUMBNAIL_PREVIEWS) {
       releaseItemThumbnail(item);
@@ -1312,6 +1330,7 @@ async function sendFilesFromLaptop(fileList) {
   el.outboxProgressFill.style.width = "0%";
 
   let staged = 0;
+  let dupSkipped = 0;
   let skipped = 0;
   let lastErr = "";
 
@@ -1336,7 +1355,16 @@ async function sendFilesFromLaptop(fileList) {
         };
         xhr.onload = () => {
           if (xhr.status >= 200 && xhr.status < 300) {
-            staged += 1;
+            try {
+              const resJson = JSON.parse(xhr.responseText);
+              if (resJson && resJson.file && resJson.file.duplicate) {
+                dupSkipped += 1;
+              } else {
+                staged += 1;
+              }
+            } catch {
+              staged += 1;
+            }
             resolve();
           } else {
             try {
@@ -1364,11 +1392,14 @@ async function sendFilesFromLaptop(fileList) {
   if (skipped > 0 || files.length > maxBatchFiles) {
     showNotice(
       el.outboxAlert,
-      `Shared ${staged} file(s). ${skipped ? `${skipped} skipped (${lastErr || "invalid/oversized"}).` : ""}`,
-      staged === 0
+      `Shared ${staged} file(s). ${dupSkipped ? `${dupSkipped} duplicate(s) skipped. ` : ""}${skipped ? `${skipped} failed (${lastErr || "invalid/oversized"}).` : ""}`,
+      staged === 0 && dupSkipped === 0
     );
-  } else if (staged > 0) {
-    showNotice(el.outboxAlert, `Ready on phone: ${staged} file(s) shared.`);
+  } else if (staged > 0 || dupSkipped > 0) {
+    const parts = [];
+    if (staged > 0) parts.push(`${staged} file(s) shared`);
+    if (dupSkipped > 0) parts.push(`${dupSkipped} already shared (skipped)`);
+    showNotice(el.outboxAlert, `Ready on phone: ${parts.join(" · ")}.`);
   }
   await fetchInfo();
 }

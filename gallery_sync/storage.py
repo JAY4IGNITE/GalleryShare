@@ -146,6 +146,64 @@ def save_hash_index(index: dict[str, str], index_path: Path) -> None:
     atomic_write_text(index_path, json.dumps(index), encoding="utf-8")
 
 
+def _file_sha256(path: Path) -> str:
+    hasher = hashlib.sha256()
+    with path.open("rb") as handle:
+        while chunk := handle.read(1024 * 1024):
+            hasher.update(chunk)
+    return hasher.hexdigest()
+
+
+def find_existing_duplicate(
+    base_dir: Path,
+    hash_index: dict[str, str],
+    index_path: Path,
+    digest: str,
+    file_size: int,
+) -> str | None:
+    """Return existing relative path in base_dir matching digest, scanning same-size files on disk if unindexed."""
+    clean_sha = (digest or "").strip().lower()
+    if not clean_sha:
+        return None
+
+    index_key = f"{base_dir}::{clean_sha}"
+    existing_rel = hash_index.get(index_key)
+    if existing_rel and (base_dir / existing_rel).is_file():
+        return existing_rel
+
+    if not base_dir.exists():
+        return None
+
+    changed = False
+    for entry in base_dir.rglob("*"):
+        if not entry.is_file():
+            continue
+        rel_parts = entry.relative_to(base_dir).parts
+        if any(part.startswith(".") or part == "Outbox" for part in rel_parts):
+            continue
+        if entry.name.endswith(".tmp"):
+            continue
+        try:
+            if entry.stat().st_size != file_size:
+                continue
+            file_sha = _file_sha256(entry).lower()
+        except OSError:
+            continue
+        rel = "/".join(rel_parts)
+        file_key = f"{base_dir}::{file_sha}"
+        if hash_index.get(file_key) != rel:
+            hash_index[file_key] = rel
+            changed = True
+        if file_sha == clean_sha:
+            if changed:
+                save_hash_index(hash_index, index_path)
+            return rel
+
+    if changed:
+        save_hash_index(hash_index, index_path)
+    return None
+
+
 _WIN_LOCK_ERRORS = {5, 32}
 
 
@@ -361,9 +419,24 @@ class OutboxManager:
         file_id = uuid.uuid4().hex[:16]
         stored_name = f"{file_id}_{safe_name}"
 
-        tmp_path, _, total_bytes = await stream_to_temp_file(
+        tmp_path, digest, total_bytes = await stream_to_temp_file(
             chunks, self.outbox_dir, expected_size, max_bytes=max_bytes
         )
+        for existing in self._items.values():
+            existing_path = self.outbox_dir / existing.get("stored_name", "")
+            if not existing_path.is_file() or existing.get("size") != total_bytes:
+                continue
+            existing_sha = existing.get("sha256")
+            if not existing_sha:
+                try:
+                    existing_sha = _file_sha256(existing_path)
+                    existing["sha256"] = existing_sha
+                except OSError:
+                    continue
+            if existing_sha == digest:
+                tmp_path.unlink(missing_ok=True)
+                return {**self._public_entry(existing), "duplicate": True}
+
         dest_path = self.outbox_dir / stored_name
         atomic_replace(tmp_path, dest_path)
 
@@ -372,6 +445,7 @@ class OutboxManager:
             "name": safe_name,
             "stored_name": stored_name,
             "size": total_bytes,
+            "sha256": digest,
             "kind": file_type_badge(safe_name),
             "shared_at": datetime.now(tz=timezone.utc).isoformat(),
         }
