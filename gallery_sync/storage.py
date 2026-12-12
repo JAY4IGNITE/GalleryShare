@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import errno
 import hashlib
 import json
 import os
@@ -142,9 +143,52 @@ def load_hash_index(index_path: Path) -> dict[str, str]:
 
 def save_hash_index(index: dict[str, str], index_path: Path) -> None:
     """Persist hash index atomically."""
-    tmp_path = index_path.with_suffix(".json.tmp")
-    tmp_path.write_text(json.dumps(index), encoding="utf-8")
-    os.replace(tmp_path, index_path)
+    atomic_write_text(index_path, json.dumps(index), encoding="utf-8")
+
+
+_WIN_LOCK_ERRORS = {5, 32}
+
+
+def atomic_replace(src: Path, dst: Path, attempts: int = 12) -> None:
+    """Replace dst with src, retrying Windows OneDrive/antivirus transient locks."""
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    last_exc: OSError | None = None
+    for attempt in range(attempts):
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError as exc:
+            last_exc = exc
+        except OSError as exc:
+            if exc.errno == errno.EXDEV or getattr(exc, "winerror", None) == 17:
+                shutil.copy2(src, dst)
+                src.unlink(missing_ok=True)
+                return
+            if getattr(exc, "winerror", None) not in _WIN_LOCK_ERRORS:
+                raise
+            last_exc = exc
+        time.sleep(min(0.25, 0.015 * (1.5 ** attempt)))
+    if last_exc is not None:
+        raise last_exc
+
+
+def atomic_write_text(dst: Path, content: str, encoding: str = "utf-8") -> None:
+    """Write text safely with a unique staging file and OneDrive lock fallback."""
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = dst.with_name(f".{dst.name}.{uuid.uuid4().hex[:8]}.tmp")
+    tmp_path.write_text(content, encoding=encoding)
+    try:
+        atomic_replace(tmp_path, dst)
+    except PermissionError:
+        tmp_path.unlink(missing_ok=True)
+        for attempt in range(8):
+            try:
+                dst.write_text(content, encoding=encoding)
+                return
+            except PermissionError:
+                if attempt == 7:
+                    raise
+                time.sleep(0.05 * (attempt + 1))
 
 
 def unique_destination_path(target_dir: Path, filename: str) -> Path:
@@ -302,9 +346,7 @@ class OutboxManager:
 
     def _save_index(self) -> None:
         self.outbox_dir.mkdir(parents=True, exist_ok=True)
-        tmp_path = self.index_path.with_suffix(".json.tmp")
-        tmp_path.write_text(json.dumps(self._items, indent=2), encoding="utf-8")
-        os.replace(tmp_path, self.index_path)
+        atomic_write_text(self.index_path, json.dumps(self._items, indent=2), encoding="utf-8")
 
     async def add_stream(
         self,
@@ -323,7 +365,7 @@ class OutboxManager:
             chunks, self.outbox_dir, expected_size, max_bytes=max_bytes
         )
         dest_path = self.outbox_dir / stored_name
-        os.replace(tmp_path, dest_path)
+        atomic_replace(tmp_path, dest_path)
 
         entry = {
             "id": file_id,

@@ -9,6 +9,8 @@ from pathlib import Path
 import time
 from typing import Any
 
+from ..storage import atomic_write_text
+
 
 @dataclass
 class DeviceRecord:
@@ -56,10 +58,8 @@ class DeviceRegistry:
 
     def _save(self) -> None:
         self.registry_path.parent.mkdir(parents=True, exist_ok=True)
-        tmp_path = self.registry_path.with_suffix(".json.tmp")
         payload = {dev_id: asdict(rec) for dev_id, rec in self._devices.items()}
-        tmp_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
-        os.replace(tmp_path, self.registry_path)
+        atomic_write_text(self.registry_path, json.dumps(payload, indent=2), encoding="utf-8")
 
     def get(self, device_id: str) -> DeviceRecord | None:
         return self._devices.get(device_id)

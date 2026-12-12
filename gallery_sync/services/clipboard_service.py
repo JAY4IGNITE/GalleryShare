@@ -10,6 +10,8 @@ import time
 from typing import Any
 import uuid
 
+from ..storage import atomic_write_text
+
 MAX_CLIPBOARD_CHARS = 65536
 MAX_CLIPBOARD_ENTRIES = 30
 
@@ -46,9 +48,11 @@ class ClipboardService:
 
     def _save(self) -> None:
         self.store_path.parent.mkdir(parents=True, exist_ok=True)
-        tmp_path = self.store_path.with_suffix(".json.tmp")
-        tmp_path.write_text(json.dumps([e.to_dict() for e in self._entries], indent=2), encoding="utf-8")
-        os.replace(tmp_path, self.store_path)
+        atomic_write_text(
+            self.store_path,
+            json.dumps([e.to_dict() for e in self._entries], indent=2),
+            encoding="utf-8",
+        )
 
     def add(self, text: str, source_device_name: str = "Device") -> dict[str, Any]:
         cleaned = (text or "").strip()
