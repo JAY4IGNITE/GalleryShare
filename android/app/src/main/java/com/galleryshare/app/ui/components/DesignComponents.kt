@@ -43,7 +43,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -141,7 +141,7 @@ fun PillButton(
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    icon: ImageVector? = null,
+    icon: Painter? = null,
     enabled: Boolean = true,
     primary: Boolean = true,
     height: Dp = 48.dp,
@@ -197,7 +197,7 @@ fun PillButton(
         ) {
             if (icon != null) {
                 Icon(
-                    imageVector = icon,
+                    painter = icon,
                     contentDescription = null,
                     tint = contentColor,
                     modifier = Modifier.size(18.dp),
@@ -363,7 +363,7 @@ fun StatusBadge(
 /** Monochromatic Material tonal file icon well matching native app cleanliness. */
 @Composable
 fun TonalFileGlyph(
-    icon: ImageVector,
+    painter: Painter,
     modifier: Modifier = Modifier,
 ) {
     Box(
@@ -374,7 +374,7 @@ fun TonalFileGlyph(
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            imageVector = icon,
+            painter = painter,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSecondaryContainer,
             modifier = Modifier.size(20.dp),

@@ -127,9 +127,9 @@ const EMPTY_FILES_HTML = `
     <td colspan="3">
       <div class="empty-state">
         <svg class="icon empty-icon" viewBox="0 0 24 24" aria-hidden="true">
-          <rect x="3" y="4" width="18" height="16" rx="2.5"/>
-          <circle cx="8.5" cy="9.5" r="1.5"/>
-          <path d="m4 17 5-5 4 4 3-3 4 4"/>
+          <rect x="3.5" y="4.5" width="17" height="15" rx="3"/>
+          <circle cx="8.75" cy="9.5" r="1.25"/>
+          <path d="m4.5 16.5 4.25-4.25a1.5 1.5 0 0 1 2.12 0L13.5 14.9l1.88-1.88a1.5 1.5 0 0 1 2.12 0L19.5 15"/>
         </svg>
         <div class="empty-title">No transfers yet</div>
         <div class="empty-sub">Files sent from your phone will appear here.</div>

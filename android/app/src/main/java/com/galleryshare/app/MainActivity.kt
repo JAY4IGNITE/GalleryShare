@@ -12,6 +12,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -46,14 +47,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Devices
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -71,10 +64,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -174,15 +167,16 @@ class MainActivity : ComponentActivity() {
 private data class NavTab(
     val route: String,
     val label: String,
-    val icon: ImageVector,
+    @DrawableRes val activeIconRes: Int,
+    @DrawableRes val inactiveIconRes: Int,
 )
 
 private val TopTabs = listOf(
-    NavTab("home", "Home", Icons.Rounded.Home),
-    NavTab("transfers", "Queue", Icons.Rounded.SwapHoriz),
-    NavTab("nearby", "Nearby", Icons.Rounded.Wifi),
-    NavTab("files", "Files", Icons.Rounded.Folder),
-    NavTab("devices", "Devices", Icons.Rounded.Devices),
+    NavTab("home", "Home", R.drawable.ic_nav_home_filled, R.drawable.ic_nav_home_outline),
+    NavTab("transfers", "Queue", R.drawable.ic_nav_queue, R.drawable.ic_nav_queue),
+    NavTab("nearby", "Nearby", R.drawable.ic_nav_nearby, R.drawable.ic_nav_nearby),
+    NavTab("files", "Files", R.drawable.ic_nav_files_filled, R.drawable.ic_nav_files_outline),
+    NavTab("devices", "Devices", R.drawable.ic_nav_devices_filled, R.drawable.ic_nav_devices_outline),
 )
 
 private fun tabIndex(route: String?): Int = TopTabs.indexOfFirst { it.route == route }
@@ -442,7 +436,7 @@ private fun AppTopBar(
                         .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)),
                 ) {
                     Icon(
-                        Icons.AutoMirrored.Rounded.ArrowBack,
+                        painter = painterResource(R.drawable.ic_arrow_back),
                         contentDescription = "Back",
                         modifier = Modifier.size(19.dp),
                     )
@@ -489,7 +483,7 @@ private fun AppTopBar(
                 ),
         ) {
             Icon(
-                Icons.Rounded.Settings,
+                painter = painterResource(if (inSettings) R.drawable.ic_nav_settings_filled else R.drawable.ic_nav_settings),
                 contentDescription = "Settings",
                 tint = if (inSettings) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.size(19.dp),
@@ -566,7 +560,7 @@ private fun TranslucentNavPill(
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Icon(
-                        imageVector = tab.icon,
+                        painter = painterResource(if (selected) tab.activeIconRes else tab.inactiveIconRes),
                         contentDescription = tab.label,
                         tint = contentColor,
                         modifier = Modifier

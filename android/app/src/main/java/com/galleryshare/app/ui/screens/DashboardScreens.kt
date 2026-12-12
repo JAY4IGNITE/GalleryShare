@@ -3,6 +3,7 @@ package com.galleryshare.app.ui.screens
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -23,18 +24,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.ArrowDownward
-import androidx.compose.material.icons.rounded.ArrowUpward
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Devices
-import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.PictureAsPdf
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.VideoFile
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -51,11 +40,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.galleryshare.app.R
 import com.galleryshare.app.core.discovery.DiscoveryDiagnostics
 import com.galleryshare.app.model.AppSettings
 import com.galleryshare.app.model.ClipboardSnippet
@@ -88,13 +78,14 @@ fun formatByteCount(bytes: Long): String {
     return if (idx == 0) "${value.toLong()} B" else "%.1f %s".format(value, units[idx])
 }
 
-fun fileIconFor(filename: String): ImageVector {
+@DrawableRes
+fun fileIconResFor(filename: String): Int {
     val ext = filename.substringAfterLast('.', "").lowercase()
     return when (ext) {
-        "pdf" -> Icons.Rounded.PictureAsPdf
-        "jpg", "jpeg", "png", "heic", "webp", "gif", "dng", "raw" -> Icons.Rounded.Image
-        "mp4", "mov", "mkv", "avi", "webm" -> Icons.Rounded.VideoFile
-        else -> Icons.AutoMirrored.Rounded.InsertDriveFile
+        "pdf" -> R.drawable.ic_file_pdf
+        "jpg", "jpeg", "png", "heic", "webp", "gif", "dng", "raw" -> R.drawable.ic_file_image
+        "mp4", "mov", "mkv", "avi", "webm" -> R.drawable.ic_file_video
+        else -> R.drawable.ic_file_generic
     }
 }
 
@@ -156,7 +147,7 @@ fun HomeScreen(
                             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)),
                     ) {
                         Icon(
-                            Icons.Rounded.Refresh,
+                            painter = painterResource(R.drawable.ic_action_refresh),
                             contentDescription = "Refresh status",
                             modifier = Modifier.size(18.dp),
                         )
@@ -169,14 +160,14 @@ fun HomeScreen(
                 ) {
                     PillButton(
                         label = "Send files",
-                        icon = Icons.Rounded.ArrowUpward,
+                        icon = painterResource(R.drawable.ic_action_send),
                         onClick = onNavigateSend,
                         modifier = Modifier.weight(1f),
                         primary = true,
                     )
                     PillButton(
                         label = "Receive",
-                        icon = Icons.Rounded.ArrowDownward,
+                        icon = painterResource(R.drawable.ic_action_receive),
                         onClick = onNavigateReceive,
                         modifier = Modifier.weight(1f),
                         primary = false,
@@ -211,9 +202,10 @@ fun HomeScreen(
                             color = MaterialTheme.colorScheme.primary,
                         )
                         Icon(
-                            Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            painter = painterResource(R.drawable.ic_chevron_right),
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
                         )
                     }
                 }
@@ -310,7 +302,7 @@ fun HomeScreen(
                             },
                         ) {
                             Icon(
-                                Icons.Rounded.ContentCopy,
+                                painter = painterResource(R.drawable.ic_action_copy),
                                 contentDescription = "Copy text",
                                 modifier = Modifier.size(18.dp),
                             )
@@ -399,14 +391,14 @@ fun SendScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                     PillButton(
                         label = "Pick files",
-                        icon = Icons.AutoMirrored.Rounded.InsertDriveFile,
+                        icon = painterResource(R.drawable.ic_file_generic),
                         onClick = onPickFiles,
                         modifier = Modifier.weight(1f),
                         primary = false,
                     )
                     PillButton(
                         label = "Pick folder",
-                        icon = Icons.Rounded.FolderOpen,
+                        icon = painterResource(R.drawable.ic_action_folder),
                         onClick = onPickFolder,
                         modifier = Modifier.weight(1f),
                         primary = false,
@@ -415,7 +407,7 @@ fun SendScreen(
 
                 PillButton(
                     label = "Send ${pendingItems.size} file(s)",
-                    icon = Icons.Rounded.ArrowUpward,
+                    icon = painterResource(R.drawable.ic_action_send),
                     onClick = onStartSend,
                     enabled = pendingItems.isNotEmpty() && customUrl.isNotBlank(),
                     modifier = Modifier.fillMaxWidth(),
@@ -441,7 +433,7 @@ fun SendScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    TonalFileGlyph(icon = fileIconFor(item.filename))
+                    TonalFileGlyph(painter = painterResource(fileIconResFor(item.filename)))
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(item.filename, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -492,7 +484,7 @@ fun ReceiveScreen(
                 )
                 PillButton(
                     label = "Choose receive folder",
-                    icon = Icons.Rounded.FolderOpen,
+                    icon = painterResource(R.drawable.ic_action_folder),
                     onClick = onChooseFolder,
                     modifier = Modifier.fillMaxWidth(),
                     primary = false,
@@ -525,7 +517,7 @@ fun ReceiveScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        TonalFileGlyph(icon = fileIconFor(file.name))
+                        TonalFileGlyph(painter = painterResource(fileIconResFor(file.name)))
                         Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(file.name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -633,7 +625,7 @@ fun NearbyScreen(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             modifier = Modifier.weight(1f),
                         ) {
-                            TonalFileGlyph(icon = Icons.Rounded.Devices)
+                            TonalFileGlyph(painter = painterResource(R.drawable.ic_nav_devices_outline))
                             Column {
                                 Text(peer.displayName, fontWeight = FontWeight.SemiBold)
                                 Text(
@@ -681,7 +673,7 @@ fun TransferRowCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TonalFileGlyph(icon = fileIconFor(tr.filename))
+            TonalFileGlyph(painter = painterResource(fileIconResFor(tr.filename)))
             Spacer(Modifier.width(12.dp))
             Text(
                 tr.filename,
